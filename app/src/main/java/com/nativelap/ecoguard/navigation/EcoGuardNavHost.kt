@@ -53,6 +53,7 @@ import com.nativelap.ecoguard.feature.notice.view.NoticeListRoute
 import com.nativelap.ecoguard.feature.notice.viewmodel.NoticeScreenEvent
 import com.nativelap.ecoguard.feature.notification.view.NotificationRoute
 import com.nativelap.ecoguard.feature.notification.view.NotificationSettingsRoute
+import com.nativelap.ecoguard.feature.notification.viewmodel.NotificationTarget
 import com.nativelap.ecoguard.feature.recruitment.view.ApplicationResultScreen
 import com.nativelap.ecoguard.feature.recruitment.view.ApplicationRoute
 import com.nativelap.ecoguard.feature.recruitment.view.RecruitmentRoute
@@ -368,6 +369,38 @@ internal fun EcoGuardMainNavDisplay(
                         navigator::goBack,
                         navigator::navigateToTab,
                         ::camera,
+                        onOpenNotification = { target ->
+                            when (target) {
+                                NotificationTarget.Recruitment -> {
+                                    navigator.push(EcoGuardDestination.Recruitment)
+                                    true
+                                }
+
+                                is NotificationTarget.Notice -> {
+                                    navigator.push(EcoGuardDestination.NoticeDetail(target.noticeId))
+                                    true
+                                }
+
+                                is NotificationTarget.Verification -> {
+                                    navigator.push(EcoGuardDestination.VerificationDetail(target.recordId))
+                                    true
+                                }
+
+                                is NotificationTarget.Appeal -> {
+                                    navigator.push(EcoGuardDestination.AppealResult(target.appealId))
+                                    true
+                                }
+
+                                NotificationTarget.ApplicationResult,
+                                NotificationTarget.Unknown,
+                                -> {
+                                    false
+                                }
+                            }
+                        },
+                        onOpenApplicationResult = { applicationOrder, appliedDateTime ->
+                            navigator.push(EcoGuardDestination.ApplicationResult(applicationOrder, appliedDateTime))
+                        },
                     )
                 }
 

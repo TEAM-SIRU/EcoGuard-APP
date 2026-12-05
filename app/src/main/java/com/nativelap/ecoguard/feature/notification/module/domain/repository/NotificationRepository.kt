@@ -17,4 +17,8 @@ interface NotificationRepository {
         category: String,
         isEnabled: Boolean,
     ): AppResult<Unit>
+
+    suspend fun registerToken(token: String): AppResult<Unit>
+
+    suspend fun unregisterToken(token: String): AppResult<Unit>
 }

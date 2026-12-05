@@ -29,6 +29,7 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
@@ -250,6 +251,7 @@ class FeatureApiServiceTest {
                     is PATCH -> "PATCH" to annotation.value
                     is PUT -> "PUT" to annotation.value
                     is DELETE -> "DELETE" to annotation.value
+                    is HTTP -> annotation.method to annotation.path
                     else -> null
                 }
             }
@@ -411,6 +413,20 @@ class FeatureApiServiceTest {
                     "updateSetting",
                     "PUT",
                     "api/v1/notifications/settings",
+                    "Body",
+                ),
+                contract(
+                    "NotificationApiService",
+                    "registerToken",
+                    "POST",
+                    "api/v1/notifications/tokens",
+                    "Body",
+                ),
+                contract(
+                    "NotificationApiService",
+                    "unregisterToken",
+                    "DELETE",
+                    "api/v1/notifications/tokens",
                     "Body",
                 ),
                 contract(

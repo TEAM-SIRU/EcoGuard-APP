@@ -8,14 +8,18 @@ import com.nativelap.ecoguard.feature.auth.domain.CancelAuthUseCase
 import com.nativelap.ecoguard.feature.auth.domain.ClearSessionAfterWithdrawalUseCase
 import com.nativelap.ecoguard.feature.auth.domain.CompleteAuthUseCase
 import com.nativelap.ecoguard.feature.auth.domain.ObserveSessionUseCase
+import com.nativelap.ecoguard.feature.auth.domain.SignOutResult
 import com.nativelap.ecoguard.feature.auth.domain.SignOutUseCase
 import com.nativelap.ecoguard.feature.auth.domain.StartAuthUseCase
 import com.nativelap.ecoguard.feature.auth.domain.VerifyAuthAttemptUseCase
+import com.nativelap.ecoguard.feature.notification.service.NotificationTokenRegistrationCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -29,6 +33,7 @@ class AuthViewModel
         private val cancelAuthUseCase: CancelAuthUseCase,
         private val signOutUseCase: SignOutUseCase,
         private val clearSessionAfterWithdrawal: ClearSessionAfterWithdrawalUseCase,
+        private val notificationTokenRegistrationCoordinator: NotificationTokenRegistrationCoordinator,
     ) : ViewModel() {
         private val mutableUiState = MutableStateFlow(AuthUiState())
         val uiState = mutableUiState.asStateFlow()
@@ -51,7 +56,7 @@ class AuthViewModel
             }
             viewModelScope.launch {
                 if (retryLogoutBeforeLogin) {
-                    val retryResult = signOutUseCase()
+                    val retryResult = performSignOut()
                     if (!retryResult.localSessionCleared) {
                         mutableUiState.update { state ->
                             state.copy(
@@ -134,7 +139,7 @@ class AuthViewModel
             if (mutableUiState.value.isLoggingIn) return
             mutableUiState.update { state -> state.copy(isLoggingIn = true) }
             viewModelScope.launch {
-                val result = signOutUseCase()
+                val result = performSignOut()
                 mutableUiState.update { state ->
                     state.copy(
                         isLoggingIn = false,
@@ -145,6 +150,22 @@ class AuthViewModel
                 }
             }
         }
+
+        private suspend fun performSignOut(): SignOutResult =
+            try {
+                try {
+                    notificationTokenRegistrationCoordinator.unregisterCurrentTokenBeforeSignOut()
+                } catch (exception: kotlinx.coroutines.CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    // Token unregister is best effort; sign-out still clears the local session.
+                }
+                signOutUseCase()
+            } finally {
+                withContext(NonCancellable) {
+                    notificationTokenRegistrationCoordinator.allowRegistrationAfterFailedLocalSignOut()
+                }
+            }
 
         fun onWithdrawalSucceeded() {
             val cleared = clearSessionAfterWithdrawal()

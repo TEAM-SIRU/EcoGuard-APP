@@ -9,5 +9,6 @@ data class NotificationUiModel(
     val title: String,
     val body: String,
     val sentDate: String,
+    val target: NotificationTarget = NotificationTarget.Unknown,
     val isRead: Boolean = false,
 )
