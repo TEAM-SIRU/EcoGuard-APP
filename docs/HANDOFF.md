@@ -13,4 +13,5 @@
 - 서버 계약 확인 범위: Swagger UI는 HTTP 401로 내용을 읽을 수 없었습니다. OAuth handoff의 서버 측 결속·1회 교환, 사진 URL의 인증 및 사용자별 접근 범위, 알림 유형과 `refId` 계약은 확인되지 않았습니다. 이 문서는 코드의 API 서비스 선언과 사용자 확인을 근거로 하며 Swagger 대조 완료를 뜻하지 않습니다.
 - 검증: `spotlessApply`, `spotlessCheck :app:compileDebugKotlin`, 임시 Android user home에서의 `:app:assembleDebug`, `git diff --check` 통과. 테스트는 추가·실행하지 않았습니다. 실계정 로그인, 실서버 학생 데이터, 실기기 카메라·사진 접근은 확인하지 않았습니다. 테스트 계정이 없어 학생 API 전체 흐름 실행 판정은 INCONCLUSIVE입니다. 격리 AVD `emulator-5556`에서 로그인 CTA 실행 시 일반 로그인 실패 안내로 바뀌고 OAuth 화면은 열리지 않았습니다. 앱 로그에 authorize 응답·네트워크 오류·Custom Tabs 예외가 없어 실패 원인은 UNKNOWN이며, `emulator-5554`는 건드리지 않았습니다.
 - 검토: reviewer는 재시도·중복 요청 방지와 404 분기 체크리스트를 확인했고, 코드 차단 항목은 없다고 보고했습니다. security_reviewer는 Critical 없이 토큰 해제가 best-effort인 점과 서버 정리 동작의 불확실성을 잔여 위험으로 남겼습니다. user_reviewer 실행 판정은 위 로그인 실패 때문에 INCONCLUSIVE입니다.
-- 다음 작업: 승인 기록과 작업 트리 범위를 확인한 뒤 Issue #38 변경을 커밋·push하고 `dev` 대상 Draft PR을 생성합니다. FCM token 의미와 Firebase 설정, OAuth·사진 인가 계약, 로그인 실패 원인은 확인이 필요합니다.
+- GitHub 상태: Issue #38은 OPEN이며, 커밋 `b9ae5b824397de3d43fffd376fdda204ea688c3d`가 `feature/#38-student-server-integration`에 push됐습니다. Draft PR #39는 `dev` 대상이고 OPEN·Draft 상태입니다. 확인 시점에 `Build, test, and lint`와 `Spotless check`는 pending이었습니다. Merge와 Issue 수동 종료는 하지 않았습니다.
+- 다음 작업: PR #39의 CI 결과를 확인합니다. FCM token 의미와 Firebase 설정, OAuth·사진 인가 계약, 로그인 실패 원인은 서버 담당 또는 인증이 정상인 테스트 환경에서 확인이 필요합니다.
