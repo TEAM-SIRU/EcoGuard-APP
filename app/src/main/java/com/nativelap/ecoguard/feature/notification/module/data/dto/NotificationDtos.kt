@@ -33,3 +33,14 @@ data class UpdateNotificationSettingRequestDto(
     @SerialName("category") val category: String,
     @SerialName("enabled") val isEnabled: Boolean,
 )
+
+@Serializable
+data class RegisterNotificationTokenRequestDto(
+    @SerialName("token") val token: String,
+    @SerialName("platform") val platform: String,
+)
+
+@Serializable
+data class UnregisterNotificationTokenRequestDto(
+    @SerialName("token") val token: String,
+)

@@ -72,6 +72,24 @@ fun MenuProfileHeader(
                     color = MaterialTheme.extraColors.captionTextColor,
                 )
             }
+            if (menuState.monthlyApprovalCount != null || menuState.monthlyMinutes != null) {
+                val approvals =
+                    menuState.monthlyApprovalCount?.let {
+                        "${stringResource(R.string.profile_monthly_approvals)} $it"
+                    }
+                val minutes =
+                    menuState.monthlyMinutes?.let {
+                        "${stringResource(
+                            R.string.profile_activity_time,
+                        )} ${stringResource(R.string.format_minutes, it)}"
+                    }
+                val activitySummary = listOfNotNull(approvals, minutes).joinToString(" · ")
+                Text(
+                    text = activitySummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.extraColors.captionTextColor,
+                )
+            }
         }
     }
 }

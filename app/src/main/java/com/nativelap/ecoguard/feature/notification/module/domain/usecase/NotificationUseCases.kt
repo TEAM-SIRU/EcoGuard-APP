@@ -50,4 +50,20 @@ class UpdateNotificationSettingUseCase
         ): AppResult<Unit> = repository.updateSetting(category, isEnabled)
     }
 
+class RegisterNotificationTokenUseCase
+    @Inject
+    constructor(
+        private val repository: NotificationRepository,
+    ) {
+        suspend operator fun invoke(token: String): AppResult<Unit> = repository.registerToken(token)
+    }
+
+class UnregisterNotificationTokenUseCase
+    @Inject
+    constructor(
+        private val repository: NotificationRepository,
+    ) {
+        suspend operator fun invoke(token: String): AppResult<Unit> = repository.unregisterToken(token)
+    }
+
 private const val DEFAULT_NOTIFICATION_LIMIT = 50

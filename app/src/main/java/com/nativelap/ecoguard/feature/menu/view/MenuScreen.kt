@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import com.nativelap.ecoguard.ui.component.InlineEmptyState
 import com.nativelap.ecoguard.ui.component.MenuRow
 import com.nativelap.ecoguard.ui.component.SectionDivider
 import com.nativelap.ecoguard.ui.theme.AppComponentSize
+import com.nativelap.ecoguard.ui.theme.AppIconSize
 import com.nativelap.ecoguard.ui.theme.AppRadius
 import com.nativelap.ecoguard.ui.theme.AppSpacing
 import com.nativelap.ecoguard.ui.theme.EcoGuardTheme
@@ -113,7 +115,21 @@ fun MenuScreen(
                                         bottom = AppSpacing.lg,
                                     ),
                             )
+                            if (uiState.activityLoadFailed) {
+                                MenuSupplementalLoadError(onRetry)
+                            }
                             SectionDivider()
+                            if (uiState.isSupplementalDataLoading) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = AppSpacing.sm),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(AppIconSize.button),
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                            }
                             EcoCard(
                                 modifier = Modifier.padding(horizontal = AppSpacing.md),
                                 cornerRadius = AppRadius.listCard,
@@ -121,12 +137,27 @@ fun MenuScreen(
                             ) {
                                 MenuRow(
                                     title = stringResource(R.string.common_my_cleaning_area),
+                                    valueText = uiState.assignedAreaName,
                                     onClick = { onEvent(MenuScreenEvent.AreaClick) },
                                 )
+                                if (uiState.assignmentLoadFailed) {
+                                    MenuSupplementalLoadError(onRetry)
+                                }
                                 MenuRow(
                                     title = stringResource(R.string.profile_application_result),
+                                    valueText =
+                                        if (uiState.hasApplication ==
+                                            true
+                                        ) {
+                                            stringResource(R.string.home_application_completed)
+                                        } else {
+                                            null
+                                        },
                                     onClick = { onEvent(MenuScreenEvent.ApplicationResultClick) },
                                 )
+                                if (uiState.applicationLoadFailed) {
+                                    MenuSupplementalLoadError(onRetry)
+                                }
                                 MenuRow(
                                     title = stringResource(R.string.profile_cleaning_notification),
                                     onClick = { onEvent(MenuScreenEvent.CleaningNotificationSettingsClick) },
@@ -186,6 +217,24 @@ fun MenuScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MenuSupplementalLoadError(onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.profile_supplementary_load_failed),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        TextButton(onClick = onRetry) {
+            Text(stringResource(R.string.profile_retry))
         }
     }
 }

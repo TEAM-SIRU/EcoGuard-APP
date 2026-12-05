@@ -37,17 +37,20 @@
 
 앱 시작 시 시스템 스플래시(흰 배경과 새싹 아이콘)를 표시합니다. 플랫폼 제약으로 Figma의 '환경지킴이' 글자는 스플래시에 표시하지 않습니다.
 
-OAuth 로그인은 서버와 도메인 설정이 완료되어야 검증할 수 있습니다. 공개 Swagger에는 `POST /api/v1/auth/login`과 `GET /api/v1/auth/callback`이 정의되어 있지만, 앱이 사용하는 `POST /api/v1/auth/authorize`는 명세에서 확인되지 않았습니다. Swagger의 login API에 임시 `authCode`를 넣어 단일 요청을 보냈을 때 `401 OAUTH_FAILED` 및 `허용되지 않은 redirectUri 입니다.` 응답을 확인했습니다. 이는 실제 계정 로그인 재현이나 end-to-end 확인이 아닙니다. 서버의 허용 redirect URI, callback/App Link 설정과 `assetlinks.json`은 배포 담당자가 확인해야 합니다. 도움말 서버 API는 확인되지 않아 기존 비활성 동작을 유지합니다.
+OAuth 로그인과 서버의 실제 계정 동작은 서버·도메인 설정에 의존합니다. 앱 코드는 `/api/v1/auth/authorize`로 로그인을 시작하고 `/api/v1/auth/login`에 handoff 값을 전달하지만, 이번 작업에서는 Swagger 계약이나 실계정 로그인을 확인하지 못했습니다. Swagger UI는 HTTP 401로 내용을 읽을 수 없었습니다. 서버의 허용 redirect URI, callback/App Link 설정과 `assetlinks.json`은 별도 확인이 필요합니다. 도움말 서버 API는 확인되지 않아 기존 비활성 동작을 유지합니다.
 
 ### 인증 및 서버 연동
 
-- 인증 시작: 현재 앱은 `POST /api/v1/auth/authorize`에 PKCE S256 challenge를 보내는 흐름을 구현했지만, 이 endpoint와 요청/응답 스키마는 공개 Swagger에서 확인되지 않았습니다.
-- callback handoff: 앱은 `https://ecoguard.https.gsmsv.site/auth/mobile-callback` App Link에서 `handoff_code`와 `handoff_challenge`를 처리한 뒤 `POST /api/v1/auth/login`에 `authCode`와 `redirectUri`를 보냅니다. Swagger에는 callback 경로가 `GET /api/v1/auth/callback`으로만 정의되어 있어 운영 callback 경로·query 계약과 앱 흐름의 일치 여부는 미확인입니다. 서버는 요청 `redirectUri`를 등록된 값으로 제한합니다.
+- 인증 시작: 현재 앱은 `POST /api/v1/auth/authorize`에 PKCE S256 challenge를 보내는 흐름을 구현했습니다. 요청·응답 스키마는 서버 계약과 대조하지 못했습니다.
+- callback handoff: 앱은 `https://ecoguard.https.gsmsv.site/auth/mobile-callback` App Link에서 `handoff_code`와 `handoff_challenge`를 처리한 뒤 `POST /api/v1/auth/login`에 `authCode`와 `redirectUri`를 보냅니다. 운영 callback 경로·query 계약, redirect URI 허용 설정, handoff code의 challenge 결속·1회 사용 여부는 확인되지 않았습니다.
 - 세션: Access/Refresh Token은 Android Keystore로 보호되는 암호화 저장소에 보관하고, `SessionManager`가 세션 상태와 토큰 제공을 담당합니다. 앱 시작 시 저장된 세션을 복원합니다.
 - 보호 API 요청은 공통 Bearer interceptor를 사용합니다. 인증 실패 시 unauthenticated Retrofit으로 refresh를 한 번 수행하고, 성공하면 원 요청을 재시도합니다. Refresh 실패 시 로컬 세션을 만료시킵니다.
 - 로그아웃은 로컬 세션을 먼저 제거하고 서버 logout API를 호출합니다. 서버 요청 실패 여부는 앱 상태에서 별도로 처리합니다.
-- 알림함은 `GET /api/v1/notifications?limit=50`, 읽음 처리는 `PATCH /api/v1/notifications/{notificationId}/read`와 `PATCH /api/v1/notifications/read-all`, 설정은 `GET /api/v1/notifications/settings`와 `PUT /api/v1/notifications/settings`를 사용합니다. FCM/Firebase token 등록은 별도 설정이 필요해 이 앱 범위에는 포함하지 않았습니다.
-- `authorize`·`handoff`·callback의 앱/서버 계약과 허용 redirect URI는 아직 대조되지 않았습니다. Android App Link 도메인의 서명 지문을 포함한 `assetlinks.json` 배포 확인이 필요합니다.
+- 앱의 학생 주요 화면은 현재 `dev`의 기존 API 계층을 사용합니다. 코드에 선언된 학생용 경로에는 사용자 정보 `GET /api/v1/users/me`, 내 청소 배정 `GET /api/v1/assignments/me`, 현재 모집 `GET /api/v1/recruitments/current`, 내 신청 `GET /api/v1/applications/me`, 오늘·내 인증 `GET /api/v1/verifications/today`·`GET /api/v1/verifications/me`, 활동·봉사 시간, 공지 조회, 이의신청 제출·내역, 알림함과 알림 설정이 포함됩니다. 이 경로 목록은 저장소의 API 서비스 선언을 기준으로 하며 Swagger 명세와 대조한 결과는 아닙니다.
+- 신청 이력 조회 `GET /api/v1/applications/me`가 HTTP 404를 반환하면 이번 작업에서 “신청 이력 없음”으로 처리하도록 확인했습니다. 다른 오류는 신청 없음으로 오인하지 않습니다. 마이페이지는 기존 프로필에 서버 활동·배정·신청 상태 표시를 보완했고, 알림 항목은 확인된 기존 목적지로 연결합니다. `APPLICATION_RESULT` 알림은 알림의 `refId`에서 신청 결과 값을 만들지 않고 `GET /api/v1/applications/me`를 다시 조회합니다. 성공 응답의 신청 순서와 신청 시각이 유효할 때만 결과 화면을 열고, 404·기타 오류·누락 값은 각각 별도 안내로 처리합니다.
+- 알림함은 REST API로 조회합니다. `GET /api/v1/notifications?limit=50`, 읽음 처리 `PATCH /api/v1/notifications/{notificationId}/read`·`PATCH /api/v1/notifications/read-all`, 설정 `GET /api/v1/notifications/settings`·`PUT /api/v1/notifications/settings`를 사용합니다. FCM 토큰 등록·해제 경로는 `POST /api/v1/notifications/tokens`와 `DELETE /api/v1/notifications/tokens`로 기존 RemoteDataSource·Repository·UseCase 흐름에 연결했지만, Android OS 푸시 권한 요청·알림 채널·수신 후 푸시 표시 UX는 구현하지 않았습니다. 현재 코드는 `FirebaseMessaging.getToken()` 값을 `token` 필드로 보내지만, 이 값과 서버가 기대하는 토큰 식별자(Firebase 등록 토큰 또는 FID)의 일치 여부는 Swagger UI가 HTTP 401을 반환해 확인하지 못했습니다. Firebase Messaging 의존성과 메시징 Service는 추가했지만 Firebase 프로젝트 설정 파일과 Google Services Gradle Plugin은 없으며, 기본 Firebase 앱이 없으면 토큰 공급자가 `null`을 반환합니다. 따라서 실제 토큰 발급·서버 등록은 확인되지 않았고 Firebase 설정이 필요합니다.
+- 사진 URL의 서버 인가 범위와 OAuth handoff 코드의 서버 측 결속·1회 사용 계약은 확인하지 못했습니다. 공개 Swagger UI는 HTTP 401이어서 이번 작업에서 명세를 확인하지 못했습니다. 실제 계정 요청과 서버 사진 접근 권한도 검증하지 않았습니다.
+- `authorize`·`handoff`·callback의 앱/서버 계약과 허용 redirect URI는 아직 대조되지 않았습니다. Swagger UI는 HTTP 401로 내용을 확인하지 못했습니다. Android App Link 도메인의 서명 지문을 포함한 `assetlinks.json` 배포 확인이 필요합니다.
 
 ## 기술 스택
 

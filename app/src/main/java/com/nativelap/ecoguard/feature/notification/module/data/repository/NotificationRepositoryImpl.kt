@@ -3,6 +3,8 @@ package com.nativelap.ecoguard.feature.notification.module.data.repository
 import com.nativelap.ecoguard.core.domain.result.AppResult
 import com.nativelap.ecoguard.core.network.NetworkResult
 import com.nativelap.ecoguard.core.network.toAppResult
+import com.nativelap.ecoguard.feature.notification.module.data.dto.RegisterNotificationTokenRequestDto
+import com.nativelap.ecoguard.feature.notification.module.data.dto.UnregisterNotificationTokenRequestDto
 import com.nativelap.ecoguard.feature.notification.module.data.dto.UpdateNotificationSettingRequestDto
 import com.nativelap.ecoguard.feature.notification.module.data.mapper.toDomain
 import com.nativelap.ecoguard.feature.notification.module.data.remote.NotificationRemoteDataSource
@@ -40,6 +42,18 @@ class NotificationRepositoryImpl
             remoteDataSource
                 .updateSetting(UpdateNotificationSettingRequestDto(category, isEnabled))
                 .toUnitAppResult()
+
+        override suspend fun registerToken(token: String): AppResult<Unit> =
+            remoteDataSource
+                .registerToken(
+                    RegisterNotificationTokenRequestDto(
+                        token = token,
+                        platform = ANDROID_NOTIFICATION_PLATFORM,
+                    ),
+                ).toUnitAppResult()
+
+        override suspend fun unregisterToken(token: String): AppResult<Unit> =
+            remoteDataSource.unregisterToken(UnregisterNotificationTokenRequestDto(token)).toUnitAppResult()
     }
 
 private fun NetworkResult<Unit>.toUnitAppResult(): AppResult<Unit> =
@@ -47,3 +61,5 @@ private fun NetworkResult<Unit>.toUnitAppResult(): AppResult<Unit> =
         is NetworkResult.Success -> AppResult.Success(Unit)
         is NetworkResult.Failure -> toAppResult()
     }
+
+private const val ANDROID_NOTIFICATION_PLATFORM = "ANDROID"
