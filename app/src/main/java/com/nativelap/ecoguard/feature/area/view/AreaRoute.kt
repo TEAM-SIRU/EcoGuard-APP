@@ -15,22 +15,15 @@ fun AreaRoute(
     val areaViewModel = viewModel ?: rememberActivityViewModel<AreaViewModel>()
     val uiState = areaViewModel.uiState.collectAsState().value
 
-    when (uiState) {
-        AreaUiState.Loading -> {
-            AreaLoadingScreen(onEvent = onEvent)
-        }
-
-        else -> {
-            AreaScreen(
-                uiState = uiState,
-                onEvent = { event ->
-                    when (event) {
-                        is AreaScreenEvent.FloorSelect -> areaViewModel.selectFloor(event.floor)
-                        AreaScreenEvent.RetryClick -> areaViewModel.loadAssignment()
-                        else -> onEvent(event)
-                    }
-                },
-            )
-        }
-    }
+    AreaScreen(
+        uiState = uiState,
+        onEvent = { event ->
+            when (event) {
+                is AreaScreenEvent.FloorSelect -> areaViewModel.selectFloor(event.floor)
+                AreaScreenEvent.RetryClick -> areaViewModel.loadAssignment()
+                AreaScreenEvent.UnmappedAreasRetryClick -> areaViewModel.loadUnmappedAreas()
+                else -> onEvent(event)
+            }
+        },
+    )
 }

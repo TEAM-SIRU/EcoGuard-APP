@@ -3,19 +3,41 @@ package com.nativelap.ecoguard.feature.area.viewmodel
 import androidx.compose.runtime.Immutable
 
 @Immutable
-sealed interface AreaUiState {
-    data object Loading : AreaUiState
+data class AreaUiState(
+    val assignment: AssignmentUiState = AssignmentUiState.Loading,
+    val unmappedAreas: UnmappedAreasUiState = UnmappedAreasUiState.Loading,
+    val selectedFloor: Int = 1,
+)
 
-    data object LoadFailed : AreaUiState
+@Immutable
+sealed interface AssignmentUiState {
+    data object Loading : AssignmentUiState
 
-    data object NotAssigned : AreaUiState
+    data object LoadFailed : AssignmentUiState
+
+    data object NotAssigned : AssignmentUiState
 
     data class Content(
-        val floors: List<Int>,
-        val selectedFloor: Int,
         val areaName: String,
         val areaDescription: String?,
         val cleaningTime: String?,
         val memberNames: List<String>,
-    ) : AreaUiState
+    ) : AssignmentUiState
 }
+
+@Immutable
+sealed interface UnmappedAreasUiState {
+    data object Loading : UnmappedAreasUiState
+
+    data object LoadFailed : UnmappedAreasUiState
+
+    data class Content(
+        val areas: List<UnmappedAreaUiModel>,
+    ) : UnmappedAreasUiState
+}
+
+@Immutable
+data class UnmappedAreaUiModel(
+    val name: String,
+    val zoneCode: String,
+)

@@ -9,6 +9,8 @@ sealed interface AreaScreenEvent {
 
     data object RetryClick : AreaScreenEvent
 
+    data object UnmappedAreasRetryClick : AreaScreenEvent
+
     data class TabSelect(
         val tab: EcoBottomTab,
     ) : AreaScreenEvent

@@ -80,10 +80,6 @@ fun NotificationRoute(
                 val target = viewModel.targetFor(event.notificationId)
                 viewModel.markRead(event.notificationId)
                 when {
-                    target == NotificationTarget.ApplicationResult -> {
-                        viewModel.loadApplicationResult()
-                    }
-
                     target == null || target == NotificationTarget.Unknown || !onOpenNotification(target) -> {
                         coroutineScope.launch { snackbarState.showSnackbar(missingMessage) }
                     }

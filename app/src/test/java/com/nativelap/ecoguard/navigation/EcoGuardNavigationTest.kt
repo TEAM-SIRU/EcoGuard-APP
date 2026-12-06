@@ -3,9 +3,11 @@ package com.nativelap.ecoguard.navigation
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.nativelap.ecoguard.feature.notification.viewmodel.NotificationTarget
 import com.nativelap.ecoguard.ui.component.EcoBottomTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EcoGuardNavigationTest {
@@ -68,5 +70,46 @@ class EcoGuardNavigationTest {
         navigator.push(EcoGuardDestination.NoticeDetail(9))
         navigator.push(EcoGuardDestination.Notices)
         assertEquals(listOf(EcoGuardDestination.Home, EcoGuardDestination.Notices), state.currentBackStack.toList())
+    }
+
+    @Test
+    fun assignedAreaNotificationOpensAreaTab() {
+        val state = state()
+        val navigator = EcoGuardMainNavigator(state)
+        navigator.navigateToTab(EcoBottomTab.ACTIVITY)
+
+        assertTrue(openNotificationTarget(NotificationTarget.AreaAssigned(14), navigator))
+        assertEquals(EcoBottomTab.AREA, state.selectedTab)
+    }
+
+    @Test
+    fun unassignedAreaNotificationReturnsToHomeRootFromNotifications() {
+        val state = state()
+        val navigator = EcoGuardMainNavigator(state)
+        navigator.push(EcoGuardDestination.Notifications)
+
+        assertEquals(
+            listOf(EcoGuardDestination.Home, EcoGuardDestination.Notifications),
+            state.currentBackStack.toList(),
+        )
+        assertTrue(openNotificationTarget(NotificationTarget.AreaUnassigned(14), navigator))
+        assertEquals(EcoBottomTab.HOME, state.selectedTab)
+        assertEquals(listOf(EcoGuardDestination.Home), state.currentBackStack.toList())
+    }
+
+    @Test
+    fun cleaningReminderNotificationReturnsToHomeRootAndCleaningCard() {
+        val state = state()
+        val navigator = EcoGuardMainNavigator(state)
+        navigator.push(EcoGuardDestination.Notifications)
+
+        assertEquals(
+            listOf(EcoGuardDestination.Home, EcoGuardDestination.Notifications),
+            state.currentBackStack.toList(),
+        )
+        assertTrue(openNotificationTarget(NotificationTarget.CleaningReminder(14), navigator))
+        assertEquals(EcoBottomTab.HOME, state.selectedTab)
+        assertEquals(listOf(EcoGuardDestination.Home), state.currentBackStack.toList())
+        assertEquals(EcoGuardDestination.Home, state.currentBackStack.last())
     }
 }

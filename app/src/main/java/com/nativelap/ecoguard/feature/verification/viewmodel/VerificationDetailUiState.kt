@@ -18,5 +18,6 @@ sealed interface VerificationDetailUiState {
         val areaName: String,
         val submittedDateTime: String,
         val photoUrl: String?,
+        val canRefreshReview: Boolean = false,
     ) : VerificationDetailUiState
 }
