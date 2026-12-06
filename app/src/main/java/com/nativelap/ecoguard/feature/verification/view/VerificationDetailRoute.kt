@@ -5,7 +5,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -32,8 +32,9 @@ fun VerificationDetailRoute(
     val screenViewModel = viewModel ?: rememberActivityViewModel<VerificationDetailViewModel>()
     val uiState by screenViewModel.uiState.collectAsState()
 
-    LaunchedEffect(screenViewModel, verificationId) {
+    DisposableEffect(screenViewModel, verificationId) {
         screenViewModel.load(verificationId)
+        onDispose { screenViewModel.stopPolling(verificationId) }
     }
 
     when (val state = uiState) {
@@ -75,6 +76,7 @@ fun VerificationDetailRoute(
                 areaName = state.areaName,
                 submittedDateTime = state.submittedDateTime,
                 photoUrl = resolveVerificationPhotoUrl(state.photoUrl, BuildConfig.BASE_URL),
+                canRefreshReview = state.canRefreshReview,
                 onEvent = { event ->
                     if (event == VerificationResultScreenEvent.RetryClick) {
                         screenViewModel.load(verificationId)

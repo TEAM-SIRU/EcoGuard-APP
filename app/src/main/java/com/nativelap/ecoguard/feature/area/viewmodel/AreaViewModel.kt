@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nativelap.ecoguard.core.domain.result.AppError
 import com.nativelap.ecoguard.core.domain.result.AppResult
+import com.nativelap.ecoguard.feature.cleaningarea.module.domain.model.CleaningArea
+import com.nativelap.ecoguard.feature.cleaningarea.module.domain.usecase.GetCleaningAreasUseCase
 import com.nativelap.ecoguard.feature.cleaningarea.module.domain.usecase.GetMyCleaningAssignmentUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -17,60 +19,80 @@ class AreaViewModel
     @Inject
     constructor(
         private val getMyCleaningAssignment: GetMyCleaningAssignmentUseCase,
+        private val getCleaningAreas: GetCleaningAreasUseCase,
     ) : ViewModel() {
-        private val _uiState = MutableStateFlow<AreaUiState>(AreaUiState.Loading)
-        val uiState = _uiState.asStateFlow()
+        private val mutableUiState = MutableStateFlow(AreaUiState())
+        val uiState = mutableUiState.asStateFlow()
 
-        private var selectedFloor = DEFAULT_SELECTED_FLOOR
         private var assignmentLoadJob: Job? = null
+        private var areasLoadJob: Job? = null
 
         init {
             loadAssignment()
+            loadUnmappedAreas()
         }
 
         fun loadAssignment() {
-            _uiState.value = AreaUiState.Loading
             assignmentLoadJob?.cancel()
+            mutableUiState.value = mutableUiState.value.copy(assignment = AssignmentUiState.Loading)
             assignmentLoadJob =
                 viewModelScope.launch {
-                    when (val result = getMyCleaningAssignment()) {
-                        is AppResult.Success -> {
-                            val assignment = result.value
-                            _uiState.value =
-                                AreaUiState.Content(
-                                    floors = AVAILABLE_FLOORS,
-                                    selectedFloor = selectedFloor,
+                    val assignmentState =
+                        when (val result = getMyCleaningAssignment()) {
+                            is AppResult.Success -> {
+                                val assignment = result.value
+                                AssignmentUiState.Content(
                                     areaName = assignment.areaName,
                                     areaDescription = assignment.description,
                                     cleaningTime = assignment.cleanTime,
                                     memberNames = assignment.members.map { it.name },
                                 )
-                        }
+                            }
 
-                        is AppResult.Failure -> {
-                            _uiState.value =
+                            is AppResult.Failure -> {
                                 if (result.error == AppError.Http(NO_ASSIGNMENT_STATUS_CODE)) {
-                                    AreaUiState.NotAssigned
+                                    AssignmentUiState.NotAssigned
                                 } else {
-                                    AreaUiState.LoadFailed
+                                    AssignmentUiState.LoadFailed
                                 }
+                            }
                         }
-                    }
+                    mutableUiState.value = mutableUiState.value.copy(assignment = assignmentState)
+                }
+        }
+
+        fun loadUnmappedAreas() {
+            areasLoadJob?.cancel()
+            mutableUiState.value = mutableUiState.value.copy(unmappedAreas = UnmappedAreasUiState.Loading)
+            areasLoadJob =
+                viewModelScope.launch {
+                    val areasState =
+                        when (val result = getCleaningAreas()) {
+                            is AppResult.Success -> {
+                                UnmappedAreasUiState.Content(
+                                    result.value.toUnmappedAreaUiModels(mappedZoneCodes = emptySet()),
+                                )
+                            }
+
+                            is AppResult.Failure -> {
+                                UnmappedAreasUiState.LoadFailed
+                            }
+                        }
+                    mutableUiState.value = mutableUiState.value.copy(unmappedAreas = areasState)
                 }
         }
 
         fun selectFloor(floor: Int) {
             if (floor !in AVAILABLE_FLOORS) return
-            selectedFloor = floor
-            val currentState = _uiState.value
-            if (currentState is AreaUiState.Content) {
-                _uiState.value = currentState.copy(selectedFloor = floor)
-            }
+            mutableUiState.value = mutableUiState.value.copy(selectedFloor = floor)
         }
 
         private companion object {
-            const val DEFAULT_SELECTED_FLOOR = 1
             const val NO_ASSIGNMENT_STATUS_CODE = 404
             val AVAILABLE_FLOORS = listOf(1, 2, 3, 4)
         }
     }
+
+internal fun List<CleaningArea>.toUnmappedAreaUiModels(mappedZoneCodes: Set<String>): List<UnmappedAreaUiModel> =
+    filterNot { area -> area.zoneCode in mappedZoneCodes }
+        .map { area -> UnmappedAreaUiModel(name = area.name, zoneCode = area.zoneCode) }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -22,6 +23,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.nativelap.ecoguard.R
 import com.nativelap.ecoguard.feature.area.viewmodel.AreaScreenEvent
 import com.nativelap.ecoguard.feature.area.viewmodel.AreaUiState
+import com.nativelap.ecoguard.feature.area.viewmodel.AssignmentUiState
+import com.nativelap.ecoguard.feature.area.viewmodel.UnmappedAreasUiState
 import com.nativelap.ecoguard.ui.component.EcoAdaptiveNavigationLayout
 import com.nativelap.ecoguard.ui.component.EcoBottomTab
 import com.nativelap.ecoguard.ui.component.EcoBottomTabBar
@@ -50,7 +53,7 @@ fun AreaScreen(
     modifier: Modifier = Modifier,
 ) {
     val selectedIconResOverride =
-        if (uiState is AreaUiState.Content) {
+        if (uiState.assignment is AssignmentUiState.Content) {
             null
         } else {
             R.drawable.ic_map_active_alt
@@ -86,24 +89,49 @@ fun AreaScreen(
                         .consumeWindowInsets(innerPadding),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                when (uiState) {
-                    is AreaUiState.Content -> {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .widthIn(max = twoPaneContentMaxWidth())
-                                    .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(bottom = AppComponentSize.cameraFabScrollClearance),
-                        ) {
-                            PageTitle(
-                                title = stringResource(R.string.common_my_cleaning_area),
-                                subtitle = stringResource(R.string.area_floor_plan_description),
-                                modifier = Modifier.padding(areaTitlePadding),
-                            )
+                Column(
+                    modifier =
+                        Modifier
+                            .widthIn(max = twoPaneContentMaxWidth())
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = AppComponentSize.cameraFabScrollClearance),
+                ) {
+                    PageTitle(
+                        title = stringResource(R.string.common_my_cleaning_area),
+                        subtitle = stringResource(R.string.area_floor_plan_description),
+                        modifier = Modifier.padding(areaTitlePadding),
+                    )
 
+                    when (val assignment = uiState.assignment) {
+                        AssignmentUiState.Loading -> {
+                            CircularProgressIndicator(modifier = Modifier.padding(AppSpacing.xl))
+                        }
+
+                        AssignmentUiState.NotAssigned -> {
+                            InlineEmptyState(
+                                iconRes = R.drawable.ic_map_30,
+                                title = stringResource(R.string.area_not_assigned_title),
+                                description = stringResource(R.string.area_not_assigned_description),
+                                modifier = Modifier.padding(horizontal = AppSpacing.screenHorizontal),
+                            )
+                        }
+
+                        AssignmentUiState.LoadFailed -> {
+                            InlineEmptyState(
+                                iconRes = R.drawable.ic_map_30,
+                                title = stringResource(R.string.area_load_failed),
+                                description = stringResource(R.string.area_load_failed_description),
+                                actionText = stringResource(R.string.action_retry),
+                                onActionClick = { onEvent(AreaScreenEvent.RetryClick) },
+                                modifier = Modifier.padding(horizontal = AppSpacing.screenHorizontal),
+                            )
+                        }
+
+                        is AssignmentUiState.Content -> {
                             AreaDetailContent(
-                                areaContent = uiState,
+                                areaContent = assignment,
+                                selectedFloor = uiState.selectedFloor,
                                 onFloorSelect = { selectedFloor ->
                                     onEvent(AreaScreenEvent.FloorSelect(selectedFloor))
                                 },
@@ -111,31 +139,11 @@ fun AreaScreen(
                         }
                     }
 
-                    AreaUiState.NotAssigned -> {
-                        AreaEmptyLayout {
-                            InlineEmptyState(
-                                iconRes = R.drawable.ic_map_30,
-                                title = stringResource(R.string.area_not_assigned_title),
-                                description = stringResource(R.string.area_not_assigned_description),
-                            )
-                        }
-                    }
-
-                    AreaUiState.LoadFailed -> {
-                        AreaEmptyLayout {
-                            InlineEmptyState(
-                                iconRes = R.drawable.ic_map_30,
-                                title = stringResource(R.string.area_load_failed),
-                                description = stringResource(R.string.area_load_failed_description),
-                                actionText = stringResource(R.string.action_retry),
-                                onActionClick = { onEvent(AreaScreenEvent.RetryClick) },
-                            )
-                        }
-                    }
-
-                    AreaUiState.Loading -> {
-                        Unit
-                    }
+                    SectionDivider()
+                    AreaUnmappedAreasSection(
+                        state = uiState.unmappedAreas,
+                        onRetry = { onEvent(AreaScreenEvent.UnmappedAreasRetryClick) },
+                    )
                 }
             }
         }
@@ -143,57 +151,23 @@ fun AreaScreen(
 }
 
 @Composable
-private fun AreaEmptyLayout(emptyContent: @Composable () -> Unit) {
-    Column(
-        modifier =
-            Modifier
-                .widthIn(max = twoPaneContentMaxWidth())
-                .fillMaxSize(),
-    ) {
-        PageTitle(
-            title = stringResource(R.string.common_my_cleaning_area),
-            modifier = Modifier.padding(areaTitlePadding),
-        )
-
-        Box(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        start = AppSpacing.screenHorizontal,
-                        end = AppSpacing.screenHorizontal,
-                        top = AppSpacing.xl,
-                        // 빈 상태 버튼이 탭 바의 카메라 버튼에 가리지 않게 한다.
-                        bottom = AppComponentSize.emptyStateBottomClearance,
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            emptyContent()
-        }
-    }
-}
-
-@Composable
 private fun AreaDetailContent(
-    areaContent: AreaUiState.Content,
+    areaContent: AssignmentUiState.Content,
+    selectedFloor: Int,
     onFloorSelect: (Int) -> Unit,
 ) {
-    val floorLabels =
-        areaContent.floors.map { floor ->
-            stringResource(R.string.format_floor, floor)
-        }
+    val floors = listOf(1, 2, 3, 4)
+    val floorLabels = floors.map { floor -> stringResource(R.string.format_floor, floor) }
     val memberNames = areaContent.memberNames.joinToString(separator = stringResource(R.string.format_list_separator))
 
     Column {
         EcoSegmentedControl(
             segmentLabels = floorLabels,
             selectedIndex =
-                areaContent.floors
-                    .indexOf(areaContent.selectedFloor)
+                floors
+                    .indexOf(selectedFloor)
                     .coerceAtLeast(0),
-            onSegmentSelect = { selectedIndex -> onFloorSelect(areaContent.floors[selectedIndex]) },
+            onSegmentSelect = { selectedIndex -> onFloorSelect(floors[selectedIndex]) },
             modifier =
                 Modifier.padding(
                     start = AppSpacing.screenHorizontal,
@@ -244,7 +218,7 @@ private fun AreaScreenContentPreview() {
 private fun AreaScreenNotAssignedPreview() {
     EcoGuardTheme {
         AreaScreen(
-            uiState = AreaUiState.NotAssigned,
+            uiState = AreaUiState(assignment = AssignmentUiState.NotAssigned),
             onEvent = {},
         )
     }
@@ -262,7 +236,7 @@ private fun AreaScreenNotAssignedPreview() {
 private fun AreaScreenLoadFailedPreview() {
     EcoGuardTheme {
         AreaScreen(
-            uiState = AreaUiState.LoadFailed,
+            uiState = AreaUiState(assignment = AssignmentUiState.LoadFailed),
             onEvent = {},
         )
     }

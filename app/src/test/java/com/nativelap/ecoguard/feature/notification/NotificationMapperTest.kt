@@ -4,11 +4,38 @@ import com.nativelap.ecoguard.feature.notification.module.data.dto.NotificationL
 import com.nativelap.ecoguard.feature.notification.module.data.dto.NotificationResponseDto
 import com.nativelap.ecoguard.feature.notification.module.data.dto.NotificationSettingResponseDto
 import com.nativelap.ecoguard.feature.notification.module.data.mapper.toDomain
+import com.nativelap.ecoguard.feature.notification.viewmodel.NotificationTarget
+import com.nativelap.ecoguard.feature.notification.viewmodel.toNotificationTarget
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NotificationMapperTest {
+    @Test
+    fun `server notification types map to their existing destinations`() {
+        assertEquals(NotificationTarget.Verification(12), toNotificationTarget("VERIFICATION_APPROVED", "12"))
+        assertEquals(NotificationTarget.Verification(12), toNotificationTarget("VERIFICATION_MANUAL_REVIEW", "12"))
+        assertEquals(NotificationTarget.Verification(12), toNotificationTarget("VERIFICATION_REJECTED", "12"))
+        assertEquals(NotificationTarget.Appeal(13), toNotificationTarget("APPEAL_APPROVED", "13"))
+        assertEquals(NotificationTarget.Appeal(13), toNotificationTarget("APPEAL_REJECTED", "13"))
+        assertEquals(NotificationTarget.AreaAssigned(14), toNotificationTarget("AREA_ASSIGNED", "14"))
+        assertEquals(NotificationTarget.AreaUnassigned(14), toNotificationTarget("AREA_UNASSIGNED", "14"))
+        assertEquals(NotificationTarget.CleaningReminder(14), toNotificationTarget("CLEANING_REMINDER", "14"))
+        assertEquals(NotificationTarget.Notice(15), toNotificationTarget("NOTICE_CREATED", "15"))
+        assertEquals(NotificationTarget.NoticeList, toNotificationTarget("NOTICE_CREATED", null))
+        assertEquals(NotificationTarget.Recruitment, toNotificationTarget("RECRUITMENT_CREATED", null))
+    }
+
+    @Test
+    fun `notification targets reject missing invalid ids and unknown types`() {
+        assertEquals(NotificationTarget.Unknown, toNotificationTarget("NOTICE_CREATED", "bad"))
+        assertEquals(NotificationTarget.Unknown, toNotificationTarget("AREA_ASSIGNED", "0"))
+        assertEquals(NotificationTarget.Unknown, toNotificationTarget("VERIFICATION_REJECTED", "bad"))
+        assertEquals(NotificationTarget.Unknown, toNotificationTarget("UNRECOGNIZED", "12"))
+        assertEquals(NotificationTarget.Unknown, toNotificationTarget("APPLICATION_RESULT", "12"))
+        assertEquals(NotificationTarget.Unknown, toNotificationTarget("RECRUITMENT_CREATED", "bad"))
+    }
+
     @Test
     fun `notification inbox maps server fields to domain values`() {
         val inbox =

@@ -32,7 +32,9 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.nativelap.ecoguard.R
 import com.nativelap.ecoguard.feature.verification.viewmodel.VerificationResultScreenEvent
+import com.nativelap.ecoguard.ui.component.BottomCtaBar
 import com.nativelap.ecoguard.ui.component.EcoBackTopBar
+import com.nativelap.ecoguard.ui.component.EcoPrimaryButton
 import com.nativelap.ecoguard.ui.component.InfoRow
 import com.nativelap.ecoguard.ui.component.InfoTableBox
 import com.nativelap.ecoguard.ui.component.PageTitle
@@ -56,6 +58,7 @@ fun VerificationDetailScreen(
     areaName: String,
     submittedDateTime: String,
     photoUrl: String? = null,
+    canRefreshReview: Boolean = false,
     onEvent: (VerificationResultScreenEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -64,6 +67,16 @@ fun VerificationDetailScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             EcoBackTopBar(onBackClick = { onEvent(VerificationResultScreenEvent.BackClick) })
+        },
+        bottomBar = {
+            if (canRefreshReview) {
+                BottomCtaBar {
+                    EcoPrimaryButton(
+                        text = stringResource(R.string.verification_review_refresh),
+                        onClick = { onEvent(VerificationResultScreenEvent.RetryClick) },
+                    )
+                }
+            }
         },
     ) { innerPadding ->
         Box(

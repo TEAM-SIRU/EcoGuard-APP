@@ -6,7 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nativelap.ecoguard.R
-import com.nativelap.ecoguard.feature.area.viewmodel.AreaUiState
+import com.nativelap.ecoguard.feature.area.viewmodel.AssignmentUiState
 import com.nativelap.ecoguard.ui.component.EcoCard
 import com.nativelap.ecoguard.ui.component.TwoLineTextRow
 import com.nativelap.ecoguard.ui.theme.AppRadius
@@ -14,7 +14,7 @@ import com.nativelap.ecoguard.ui.theme.AppSpacing
 
 @Composable
 fun AreaAssignmentCard(
-    areaContent: AreaUiState.Content,
+    areaContent: AssignmentUiState.Content,
     memberNames: String,
     modifier: Modifier = Modifier,
 ) {
