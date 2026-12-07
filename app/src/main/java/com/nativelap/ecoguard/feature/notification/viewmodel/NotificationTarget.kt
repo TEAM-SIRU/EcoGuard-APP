@@ -1,5 +1,7 @@
 package com.nativelap.ecoguard.feature.notification.viewmodel
 
+import android.os.Bundle
+
 sealed interface NotificationTarget {
     data object Recruitment : NotificationTarget
 
@@ -81,3 +83,41 @@ fun toNotificationTarget(
         }
     }
 }
+
+internal fun notificationTargetFromExtras(
+    typeValue: Any?,
+    refIdValue: Any?,
+): NotificationTarget? {
+    val type = typeValue as? String ?: return null
+    val refId =
+        when (refIdValue) {
+            null -> null
+            is String -> refIdValue
+            else -> return null
+        }
+    return toNotificationTarget(type, refId).takeUnless { target -> target == NotificationTarget.Unknown }
+}
+
+internal fun notificationIdFromExtra(value: Any?): Long? {
+    val id =
+        when (value) {
+            is String -> value.toLongOrNull()
+            is Long -> value
+            is Int -> value.toLong()
+            else -> null
+        }
+    return id?.takeIf { notificationId -> notificationId > 0L }
+}
+
+@Suppress("DEPRECATION")
+internal fun readIntentExtraSafely(
+    extras: Bundle?,
+    key: String,
+): Any? = readIntentExtraSafely { extras?.get(key) }
+
+internal fun readIntentExtraSafely(readValue: () -> Any?): Any? =
+    try {
+        readValue()
+    } catch (_: RuntimeException) {
+        null
+    }

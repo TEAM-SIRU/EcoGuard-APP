@@ -53,6 +53,8 @@ import com.nativelap.ecoguard.feature.notice.view.NoticeListRoute
 import com.nativelap.ecoguard.feature.notice.viewmodel.NoticeScreenEvent
 import com.nativelap.ecoguard.feature.notification.view.NotificationRoute
 import com.nativelap.ecoguard.feature.notification.view.NotificationSettingsRoute
+import com.nativelap.ecoguard.feature.notification.viewmodel.NotificationTarget
+import com.nativelap.ecoguard.feature.notification.viewmodel.NotificationViewModel
 import com.nativelap.ecoguard.feature.recruitment.view.ApplicationResultScreen
 import com.nativelap.ecoguard.feature.recruitment.view.ApplicationRoute
 import com.nativelap.ecoguard.feature.recruitment.view.RecruitmentRoute
@@ -84,6 +86,9 @@ fun EcoGuardNavHost(
     onLoginClick: () -> Unit,
     onSignOut: () -> Unit,
     onWithdrawalSuccess: () -> Unit = {},
+    pendingNotificationTarget: NotificationTarget? = null,
+    pendingNotificationReadId: Long? = null,
+    onNotificationIntentConsumed: () -> Unit = {},
 ) {
     val sessionOwner = LocalContext.current.findActivity()
     var previousSessionId by remember { mutableStateOf(authUiState.sessionId) }
@@ -97,7 +102,13 @@ fun EcoGuardNavHost(
     key(authUiState.sessionId ?: "signed-out") {
         if (authUiState.sessionId != null) {
             CompositionLocalProvider(LocalFeatureSessionId provides authUiState.sessionId) {
-                EcoGuardMainNavDisplay(onSignOut, onWithdrawalSuccess = onWithdrawalSuccess)
+                EcoGuardMainNavDisplay(
+                    onSignOut,
+                    onWithdrawalSuccess = onWithdrawalSuccess,
+                    pendingNotificationTarget = pendingNotificationTarget,
+                    pendingNotificationReadId = pendingNotificationReadId,
+                    onNotificationIntentConsumed = onNotificationIntentConsumed,
+                )
             }
         } else {
             val backStack = rememberNavBackStack(EcoGuardDestination.Login)
@@ -137,8 +148,21 @@ internal fun EcoGuardMainNavDisplay(
     onSignOut: () -> Unit,
     navigationState: EcoGuardMainNavigationState = rememberEcoGuardMainNavigationState(),
     onWithdrawalSuccess: () -> Unit = {},
+    pendingNotificationTarget: NotificationTarget? = null,
+    pendingNotificationReadId: Long? = null,
+    onNotificationIntentConsumed: () -> Unit = {},
 ) {
     val navigator = remember(navigationState) { EcoGuardMainNavigator(navigationState) }
+    val notificationViewModel = rememberActivityViewModel<NotificationViewModel>()
+    LaunchedEffect(pendingNotificationTarget, pendingNotificationReadId) {
+        if (pendingNotificationTarget != null) {
+            pendingNotificationReadId?.let(notificationViewModel::markReadFromPush)
+        }
+        pendingNotificationTarget?.let { target ->
+            openNotificationTarget(target, navigator)
+        }
+        onNotificationIntentConsumed()
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val homeViewModel = rememberActivityViewModel<HomeViewModel>()
     val home by homeViewModel.uiState.collectAsState()

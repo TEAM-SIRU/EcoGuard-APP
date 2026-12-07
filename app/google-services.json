@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "159696451715",
+    "project_id": "ecoguard-fcf30",
+    "storage_bucket": "ecoguard-fcf30.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:159696451715:android:8dc77eac6bde303c6383b6",
+        "android_client_info": {
+          "package_name": "com.nativelap.ecoguard"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyAejBzsgJVfQbwcfnZLeWjMrf5TKn2FYDE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

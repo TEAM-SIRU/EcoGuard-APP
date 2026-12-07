@@ -5,6 +5,9 @@ import com.nativelap.ecoguard.feature.notification.module.data.dto.NotificationR
 import com.nativelap.ecoguard.feature.notification.module.data.dto.NotificationSettingResponseDto
 import com.nativelap.ecoguard.feature.notification.module.data.mapper.toDomain
 import com.nativelap.ecoguard.feature.notification.viewmodel.NotificationTarget
+import com.nativelap.ecoguard.feature.notification.viewmodel.notificationIdFromExtra
+import com.nativelap.ecoguard.feature.notification.viewmodel.notificationTargetFromExtras
+import com.nativelap.ecoguard.feature.notification.viewmodel.readIntentExtraSafely
 import com.nativelap.ecoguard.feature.notification.viewmodel.toNotificationTarget
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -34,6 +37,26 @@ class NotificationMapperTest {
         assertEquals(NotificationTarget.Unknown, toNotificationTarget("UNRECOGNIZED", "12"))
         assertEquals(NotificationTarget.Unknown, toNotificationTarget("APPLICATION_RESULT", "12"))
         assertEquals(NotificationTarget.Unknown, toNotificationTarget("RECRUITMENT_CREATED", "bad"))
+    }
+
+    @Test
+    fun `notification intent extras accept only string routes and bounded positive ids`() {
+        assertEquals(NotificationTarget.Verification(12), notificationTargetFromExtras("VERIFICATION_APPROVED", "12"))
+        assertEquals(null, notificationTargetFromExtras(12, "12"))
+        assertEquals(null, notificationTargetFromExtras("VERIFICATION_APPROVED", 12))
+        assertEquals(null, notificationTargetFromExtras("VERIFICATION_APPROVED", "9223372036854775808"))
+        assertEquals(12L, notificationIdFromExtra("12"))
+        assertEquals(12L, notificationIdFromExtra(12L))
+        assertEquals(null, notificationIdFromExtra(0L))
+        assertEquals(null, notificationIdFromExtra(-1L))
+        assertEquals(null, notificationIdFromExtra("9223372036854775808"))
+        assertEquals(null, notificationIdFromExtra(12.5))
+    }
+
+    @Test
+    fun `notification extra reader discards unparcel runtime failures`() {
+        assertEquals(null, readIntentExtraSafely(null, "type"))
+        assertEquals(null, readIntentExtraSafely { throw RuntimeException("unparcel failed") })
     }
 
     @Test
