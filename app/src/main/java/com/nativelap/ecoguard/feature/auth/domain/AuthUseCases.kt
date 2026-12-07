@@ -27,17 +27,17 @@ class CompleteAuthUseCase
         private val repository: AuthRepository,
     ) {
         suspend operator fun invoke(
-            handoffCode: String,
-            challenge: String,
-        ): NetworkResult<Unit> = repository.completeLogin(handoffCode, challenge)
+            authCode: String,
+            state: String,
+        ): NetworkResult<Unit> = repository.completeLogin(authCode, state)
     }
 
-class VerifyAuthAttemptUseCase
+class RejectAuthUseCase
     @Inject
     constructor(
         private val repository: AuthRepository,
     ) {
-        suspend operator fun invoke(challenge: String): Boolean = repository.matchesPendingAttempt(challenge)
+        suspend operator fun invoke(state: String): Boolean = repository.rejectLogin(state)
     }
 
 class CancelAuthUseCase

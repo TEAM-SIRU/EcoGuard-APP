@@ -4,7 +4,7 @@
 
 ## 프로젝트 상태
 
-현재 프로젝트는 Kotlin과 Jetpack Compose를 사용하는 Android 앱입니다. Navigation 3로 로그인과 주요 화면을 연결했고, DataGSM OAuth 로그인을 위한 Android client와 EcoGuard 세션 처리를 구현했습니다. 로그인은 서버에서 받은 인증 URL을 Custom Tab으로 열고, 검증된 App Link의 일회용 handoff 코드를 서버에 교환해 세션을 만듭니다. 홈·모집·청소구역·활동·공지·이의신청·사용자 화면은 서버 API 계층과 연결되어 있습니다. 제품 기능, 대상 사용자, 전체 범위는 PRD가 없어 **확인 필요**입니다.
+현재 프로젝트는 학생을 위한 Kotlin·Jetpack Compose Android 앱입니다. 홈·모집·청소구역·활동·공지·이의신청·사용자 기능을 서버 API에 연결하고, DataGSM OAuth 로그인으로 EcoGuard 세션을 만듭니다. 로그인은 DataGSM 인가 화면에서 인증한 뒤 `ecoguard://auth/callback`으로 돌아와 일회용 인증 코드를 서버에 교환합니다. 제품 의도와 이번 작업 범위는 [제품 의도 브리프](docs/PRODUCT_BRIEF.md)를 참고하세요. PRD는 저장소에 없습니다.
 
 ### 디자인 및 구현 기준
 
@@ -37,20 +37,19 @@
 
 앱 시작 시 시스템 스플래시(흰 배경과 새싹 아이콘)를 표시합니다. 플랫폼 제약으로 Figma의 '환경지킴이' 글자는 스플래시에 표시하지 않습니다.
 
-OAuth 로그인과 서버의 실제 계정 동작은 서버·도메인 설정에 의존합니다. 앱 코드는 `/api/v1/auth/authorize`로 로그인을 시작하고 `/api/v1/auth/login`에 handoff 값을 전달하지만, 이번 작업에서는 Swagger 계약이나 실계정 로그인을 확인하지 못했습니다. Swagger UI는 HTTP 401로 내용을 읽을 수 없었습니다. 서버의 허용 redirect URI, callback/App Link 설정과 `assetlinks.json`은 별도 확인이 필요합니다. 도움말 서버 API는 확인되지 않아 기존 비활성 동작을 유지합니다.
+앱은 DataGSM OAuth 계약에 따라 `https://oauth.authorization.datagsm.kr/v1/oauth/authorize`로 이동합니다. 인가 요청에는 공개 `client_id`, 서버 callback `redirect_uri`, `response_type=code`, 요청별 `state`를 사용합니다. DataGSM client secret은 앱에 포함하지 않습니다. 서버 callback은 `ecoguard://auth/callback`으로 돌아오며 앱은 URI와 state를 검증하고 `POST /api/v1/auth/login`에 `{ "authCode": "…" }`만 전송합니다. 이 계약은 [EcoGuard-Server의 OpenApiConfig](https://github.com/TEAM-SIRU/EcoGuard-Server/blob/main/src/main/kotlin/team/siru/ecoguard/common/config/OpenApiConfig.kt)와 [AuthController](https://github.com/TEAM-SIRU/EcoGuard-Server/blob/main/src/main/kotlin/team/siru/ecoguard/auth/AuthController.kt)를 기준으로 합니다. 공개 [Swagger UI](https://ecoguard.https.gsmsv.site/swagger-ui/index.html)는 2026-12-07 확인 시 HTTP 401을 반환해 배포 서버의 명세는 직접 확인하지 못했습니다. 실제 서버 로그인은 테스트 계정이 없어 실행하지 않았습니다.
 
 ### 인증 및 서버 연동
 
-- 인증 시작: 현재 앱은 `POST /api/v1/auth/authorize`에 PKCE S256 challenge를 보내는 흐름을 구현했습니다. 요청·응답 스키마는 서버 계약과 대조하지 못했습니다.
-- callback handoff: 앱은 `https://ecoguard.https.gsmsv.site/auth/mobile-callback` App Link에서 `handoff_code`와 `handoff_challenge`를 처리한 뒤 `POST /api/v1/auth/login`에 `authCode`와 `redirectUri`를 보냅니다. 운영 callback 경로·query 계약, redirect URI 허용 설정, handoff code의 challenge 결속·1회 사용 여부는 확인되지 않았습니다.
+- 인증 시작: 앱은 DataGSM authorize URL에 공개 client ID `ee25e2c7-d27f-4a9d-8378-b135fc679b84`, 서버 callback `https://ecoguard.https.gsmsv.site/api/v1/auth/callback`, `response_type=code`, 매 시도 새 `state`를 포함합니다. 서버 계약이 PKCE를 사용하지 않으므로 앱도 PKCE 값을 보내지 않습니다.
+- callback 및 코드 교환: 서버가 `ecoguard://auth/callback`으로 전달한 `code`와 `state`를 앱이 검증한 뒤 로그인 API에 `authCode`만 보냅니다. 앱은 중복 callback과 이미 소비한 state를 거부합니다. custom scheme과 PKCE 미지원 계약에는 다른 앱이 인증 코드를 먼저 받을 수 있는 위험이 남습니다. state 검증은 요청 위조를 줄이지만 이 위험을 막지는 못합니다.
 - 세션: Access/Refresh Token은 Android Keystore로 보호되는 암호화 저장소에 보관하고, `SessionManager`가 세션 상태와 토큰 제공을 담당합니다. 앱 시작 시 저장된 세션을 복원합니다.
 - 보호 API 요청은 공통 Bearer interceptor를 사용합니다. 인증 실패 시 unauthenticated Retrofit으로 refresh를 한 번 수행하고, 성공하면 원 요청을 재시도합니다. Refresh 실패 시 로컬 세션을 만료시킵니다.
 - 로그아웃은 로컬 세션을 먼저 제거하고 서버 logout API를 호출합니다. 서버 요청 실패 여부는 앱 상태에서 별도로 처리합니다.
 - 앱의 학생 주요 화면은 현재 `dev`의 기존 API 계층을 사용합니다. 코드에 선언된 학생용 경로에는 사용자 정보 `GET /api/v1/users/me`, 내 청소 배정 `GET /api/v1/assignments/me`, 현재 모집 `GET /api/v1/recruitments/current`, 내 신청 `GET /api/v1/applications/me`, 오늘·내 인증 `GET /api/v1/verifications/today`·`GET /api/v1/verifications/me`, 활동·봉사 시간, 공지 조회, 이의신청 제출·내역, 알림함과 알림 설정이 포함됩니다. 이 경로 목록은 저장소의 API 서비스 선언을 기준으로 하며 Swagger 명세와 대조한 결과는 아닙니다.
 - 신청 이력 조회 `GET /api/v1/applications/me`가 HTTP 404를 반환하면 이번 작업에서 “신청 이력 없음”으로 처리하도록 확인했습니다. 다른 오류는 신청 없음으로 오인하지 않습니다. 마이페이지는 기존 프로필에 서버 활동·배정·신청 상태 표시를 보완했고, 알림 항목은 확인된 기존 목적지로 연결합니다. `APPLICATION_RESULT` 알림은 알림의 `refId`에서 신청 결과 값을 만들지 않고 `GET /api/v1/applications/me`를 다시 조회합니다. 성공 응답의 신청 순서와 신청 시각이 유효할 때만 결과 화면을 열고, 404·기타 오류·누락 값은 각각 별도 안내로 처리합니다.
 - 알림함은 REST API로 조회합니다. `GET /api/v1/notifications?limit=50`, 읽음 처리 `PATCH /api/v1/notifications/{notificationId}/read`·`PATCH /api/v1/notifications/read-all`, 설정 `GET /api/v1/notifications/settings`·`PUT /api/v1/notifications/settings`를 사용합니다. FCM 토큰 등록·해제 경로는 `POST /api/v1/notifications/tokens`와 `DELETE /api/v1/notifications/tokens`로 기존 RemoteDataSource·Repository·UseCase 흐름에 연결했지만, Android OS 푸시 권한 요청·알림 채널·수신 후 푸시 표시 UX는 구현하지 않았습니다. 현재 코드는 `FirebaseMessaging.getToken()` 값을 `token` 필드로 보내지만, 이 값과 서버가 기대하는 토큰 식별자(Firebase 등록 토큰 또는 FID)의 일치 여부는 Swagger UI가 HTTP 401을 반환해 확인하지 못했습니다. Firebase Messaging 의존성과 메시징 Service는 추가했지만 Firebase 프로젝트 설정 파일과 Google Services Gradle Plugin은 없으며, 기본 Firebase 앱이 없으면 토큰 공급자가 `null`을 반환합니다. 따라서 실제 토큰 발급·서버 등록은 확인되지 않았고 Firebase 설정이 필요합니다.
-- 사진 URL의 서버 인가 범위와 OAuth handoff 코드의 서버 측 결속·1회 사용 계약은 확인하지 못했습니다. 공개 Swagger UI는 HTTP 401이어서 이번 작업에서 명세를 확인하지 못했습니다. 실제 계정 요청과 서버 사진 접근 권한도 검증하지 않았습니다.
-- `authorize`·`handoff`·callback의 앱/서버 계약과 허용 redirect URI는 아직 대조되지 않았습니다. Swagger UI는 HTTP 401로 내용을 확인하지 못했습니다. Android App Link 도메인의 서명 지문을 포함한 `assetlinks.json` 배포 확인이 필요합니다.
+- 사진 URL의 서버 인가 범위와 실제 서버 사진 접근 권한은 확인하지 못했습니다. Swagger UI는 HTTP 401로 명세 확인이 제한되었습니다. 로그인·사진 업로드를 포함한 실제 계정 요청도 실행하지 않았습니다.
 
 ## 기술 스택
 
@@ -163,7 +162,7 @@ EcoGuard-APP/
 `app/src/main/java/com/nativelap/ecoguard/` 아래 구성은 다음과 같습니다.
 
 - `feature/<기능>/view/`: Route, Screen, 화면 전용 Composable, Preview용 `*PreviewFixtures`(일부 기능만)
-- `feature/auth/presentation/`: OAuth 로그인, handoff, 세션 상태를 다루는 `AuthViewModel`과 `AuthUiState`.
+- `feature/auth/presentation/`: OAuth 로그인 callback 검증, 로그인 상태, 세션 상태를 다루는 `AuthViewModel`과 `AuthUiState`.
 - `feature/<기능>/viewmodel/`: 기능별 ViewModel, 화면 상태와 이벤트. ViewModel은 UseCase를 통해 서버 데이터를 불러오거나 변경합니다.
 - `feature/auth/data/`, `feature/auth/domain/`: 인증 API DTO·서비스·RemoteDataSource·Repository·UseCase, 암호화 토큰 저장과 세션 관리.
 - `core/network/`: Retrofit·OkHttp 설정, 공통 API 결과/오류 처리, Bearer 주입과 토큰 갱신.
@@ -178,4 +177,4 @@ EcoGuard-APP/
 - 내비게이션 흐름과 검증: [Navigation 3 구현 및 검증](docs/navigation-verification.md)
 - 화면 상태 대응과 검증: [리디자인 상태 및 검증](docs/redesign-verification.md)
 - 디자인 에셋과 출처: [Redesign 2 원본 에셋](docs/redesign-assets.md)
-- PRD는 아직 없습니다. 앱의 목표, 대상 사용자, 기능 범위는 **확인 필요**입니다.
+- [제품 의도 브리프](docs/PRODUCT_BRIEF.md)는 대상 사용자를 학생으로 정하고 현재 학생 화면과 서버 API 연동 범위를 기록합니다. PRD는 아직 없습니다. 장기 제품 목표와 이번 범위를 벗어난 기능은 **확인 필요**입니다.

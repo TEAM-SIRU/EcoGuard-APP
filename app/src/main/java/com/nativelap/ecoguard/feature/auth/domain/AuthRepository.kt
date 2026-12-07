@@ -6,11 +6,11 @@ interface AuthRepository {
     suspend fun startLogin(): NetworkResult<String>
 
     suspend fun completeLogin(
-        handoffCode: String,
-        challenge: String,
+        authCode: String,
+        state: String,
     ): NetworkResult<Unit>
 
-    suspend fun matchesPendingAttempt(challenge: String): Boolean
+    suspend fun rejectLogin(state: String): Boolean
 
     fun cancelLogin()
 }

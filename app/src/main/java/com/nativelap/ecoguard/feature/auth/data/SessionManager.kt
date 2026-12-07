@@ -13,7 +13,7 @@ import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val PENDING_VERIFIER_TTL_MILLIS = 10 * 60 * 1000L
+private const val PENDING_AUTH_STATE_TTL_MILLIS = 10 * 60 * 1000L
 
 @Singleton
 class SessionManager
@@ -90,13 +90,10 @@ class SessionManager
                 true
             }
 
-        fun savePendingVerifier(
-            verifier: String,
-            challenge: String,
-        ): Boolean =
+        fun savePendingState(state: String): Boolean =
             synchronized(lock) {
-                if (verifier.isBlank() || challenge.isBlank()) return false
-                pendingAttempt = PendingAuthAttempt(verifier, challenge, System.currentTimeMillis())
+                if (state.isBlank()) return false
+                pendingAttempt = PendingAuthAttempt(state, System.currentTimeMillis())
                 true
             }
 
@@ -105,37 +102,39 @@ class SessionManager
                 pendingAttempt = null
             }
 
-        fun matchesPendingChallenge(challenge: String): Boolean =
-            synchronized(lock) {
-                val current = pendingAttempt ?: return false
-                if (current.isExpired()) {
-                    pendingAttempt = null
-                    return false
-                }
-                challenge.isNotBlank() && current.challenge == challenge
-            }
-
-        fun claimPendingExchange(challenge: String): String? =
+        fun claimPendingExchange(state: String): String? =
             synchronized(lock) {
                 val current = pendingAttempt ?: return null
                 if (current.isExpired()) {
                     pendingAttempt = null
                     return null
                 }
-                if (challenge.isBlank() || current.challenge != challenge || current.exchangeAttemptStarted) {
+                if (state.isBlank() || current.state != state || current.exchangeAttemptStarted) {
                     return null
                 }
                 pendingAttempt = current.copy(exchangeAttemptStarted = true)
-                current.verifier
+                current.state
+            }
+
+        fun rejectPendingLogin(state: String): Boolean =
+            synchronized(lock) {
+                val current = pendingAttempt ?: return false
+                if (current.isExpired()) {
+                    pendingAttempt = null
+                    return false
+                }
+                if (state.isBlank() || current.state != state || current.exchangeAttemptStarted) return false
+                pendingAttempt = null
+                true
             }
 
         fun saveSessionForPendingExchange(
-            expectedVerifier: String,
+            expectedState: String,
             session: AuthSession,
         ): Boolean =
             synchronized(lock) {
                 val attempt = pendingAttempt ?: return false
-                if (attempt.isExpired() || attempt.verifier != expectedVerifier || !attempt.exchangeAttemptStarted) {
+                if (attempt.isExpired() || attempt.state != expectedState || !attempt.exchangeAttemptStarted) {
                     return false
                 }
                 val stored = readStored() ?: StoredAuthState()
@@ -153,7 +152,7 @@ class SessionManager
 
         private fun PendingAuthAttempt.isExpired(): Boolean {
             val ageMillis = System.currentTimeMillis() - createdAtMillis
-            return ageMillis !in 0..PENDING_VERIFIER_TTL_MILLIS
+            return ageMillis !in 0..PENDING_AUTH_STATE_TTL_MILLIS
         }
 
         private fun readStored(): StoredAuthState? =
@@ -167,8 +166,7 @@ class SessionManager
         )
 
         private data class PendingAuthAttempt(
-            val verifier: String,
-            val challenge: String,
+            val state: String,
             val createdAtMillis: Long,
             val exchangeAttemptStarted: Boolean = false,
         )

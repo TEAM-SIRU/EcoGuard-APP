@@ -8,10 +8,10 @@ import com.nativelap.ecoguard.feature.auth.domain.CancelAuthUseCase
 import com.nativelap.ecoguard.feature.auth.domain.ClearSessionAfterWithdrawalUseCase
 import com.nativelap.ecoguard.feature.auth.domain.CompleteAuthUseCase
 import com.nativelap.ecoguard.feature.auth.domain.ObserveSessionUseCase
+import com.nativelap.ecoguard.feature.auth.domain.RejectAuthUseCase
 import com.nativelap.ecoguard.feature.auth.domain.SignOutResult
 import com.nativelap.ecoguard.feature.auth.domain.SignOutUseCase
 import com.nativelap.ecoguard.feature.auth.domain.StartAuthUseCase
-import com.nativelap.ecoguard.feature.auth.domain.VerifyAuthAttemptUseCase
 import com.nativelap.ecoguard.feature.notification.service.NotificationTokenRegistrationCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.NonCancellable
@@ -29,7 +29,7 @@ class AuthViewModel
         private val observeSessionUseCase: ObserveSessionUseCase,
         private val startAuthUseCase: StartAuthUseCase,
         private val completeAuthUseCase: CompleteAuthUseCase,
-        private val verifyAuthAttemptUseCase: VerifyAuthAttemptUseCase,
+        private val rejectAuthUseCase: RejectAuthUseCase,
         private val cancelAuthUseCase: CancelAuthUseCase,
         private val signOutUseCase: SignOutUseCase,
         private val clearSessionAfterWithdrawal: ClearSessionAfterWithdrawalUseCase,
@@ -38,6 +38,7 @@ class AuthViewModel
         private val mutableUiState = MutableStateFlow(AuthUiState())
         val uiState = mutableUiState.asStateFlow()
         private var awaitingExternalAuth = false
+        private var callbackHandled = false
 
         init {
             viewModelScope.launch {
@@ -49,6 +50,7 @@ class AuthViewModel
 
         fun startLogin() {
             if (mutableUiState.value.isLoggingIn) return
+            callbackHandled = false
             val previousState = mutableUiState.value
             val retryLogoutBeforeLogin = previousState.hasSessionClearFailed || previousState.hasRetryableLogoutPending
             if (retryLogoutBeforeLogin) {
@@ -101,6 +103,7 @@ class AuthViewModel
                 awaitingExternalAuth = true
             } else {
                 cancelAuthUseCase()
+                awaitingExternalAuth = false
                 showLoginFailure()
             }
         }
@@ -109,24 +112,29 @@ class AuthViewModel
             if (!awaitingExternalAuth) return
             awaitingExternalAuth = false
             if (mutableUiState.value.sessionId == null) {
+                cancelAuthUseCase()
                 showLoginFailure()
             }
         }
 
-        fun handleHandoffLink(uri: Uri): Boolean {
-            if (!uri.isAllowedHandoffLink()) return false
+        fun handleAuthCallback(uri: Uri): Boolean {
+            if (!uri.isAuthCallbackUri()) return false
+            if (callbackHandled) return true
+            callbackHandled = true
             awaitingExternalAuth = false
-            val handoffCode = uri.getQueryParameter(HANDOFF_CODE_PARAMETER)
-            val challenge = uri.getQueryParameter(HANDOFF_CHALLENGE_PARAMETER)
+            val state = uri.getQueryParameter(STATE_PARAMETER)
+            val authCode = uri.getQueryParameter(CODE_PARAMETER)
             val error = uri.getQueryParameter(ERROR_PARAMETER)
             mutableUiState.update { state -> state.copy(isLoggingIn = true, hasLoginFailed = false) }
             viewModelScope.launch {
-                if (challenge.isNullOrBlank() || !verifyAuthAttemptUseCase(challenge)) {
+                if (!uri.hasValidAuthCallbackParameters() || state.isNullOrBlank() || state.length > MAX_STATE_LENGTH) {
+                    cancelAuthUseCase()
                     showLoginFailure()
-                } else if (!error.isNullOrBlank() || handoffCode.isNullOrBlank()) {
+                } else if (error != null) {
+                    rejectAuthUseCase(state)
                     showLoginFailure()
                 } else {
-                    when (completeAuthUseCase(handoffCode, challenge)) {
+                    when (completeAuthUseCase(authCode.orEmpty(), state)) {
                         is NetworkResult.Success -> mutableUiState.update { state -> state.copy(isLoggingIn = false) }
                         is NetworkResult.Failure -> showLoginFailure()
                     }
@@ -184,27 +192,29 @@ class AuthViewModel
             }
         }
 
-        private fun Uri.isAllowedHandoffLink(): Boolean =
-            scheme == HTTPS_SCHEME &&
-                host == APP_LINK_HOST &&
-                (port == -1 || port == HTTPS_PORT) &&
-                path == APP_LINK_PATH &&
+        private fun Uri.isAuthCallbackUri(): Boolean =
+            scheme == AUTH_CALLBACK_SCHEME &&
+                host == AUTH_CALLBACK_HOST &&
+                port == -1 &&
+                path == AUTH_CALLBACK_PATH &&
                 userInfo == null &&
-                fragment == null &&
-                queryParameterNames.all { name -> name in ALLOWED_CALLBACK_PARAMETERS } &&
-                getQueryParameters(HANDOFF_CODE_PARAMETER).size <= 1 &&
-                getQueryParameters(HANDOFF_CHALLENGE_PARAMETER).size <= 1 &&
-                getQueryParameters(ERROR_PARAMETER).size <= 1
+                fragment == null
+
+        private fun Uri.hasValidAuthCallbackParameters(): Boolean =
+            queryParameterNames.all { name -> name in ALLOWED_CALLBACK_PARAMETERS } &&
+                ALLOWED_CALLBACK_PARAMETERS.all { name -> getQueryParameters(name).size <= 1 } &&
+                (getQueryParameter(ERROR_DESCRIPTION_PARAMETER) == null || getQueryParameter(ERROR_PARAMETER) != null)
 
         private companion object {
-            const val HTTPS_SCHEME = "https"
-            const val HTTPS_PORT = 443
-            const val APP_LINK_HOST = "ecoguard.https.gsmsv.site"
-            const val APP_LINK_PATH = "/auth/mobile-callback"
-            const val HANDOFF_CODE_PARAMETER = "handoff_code"
-            const val HANDOFF_CHALLENGE_PARAMETER = "handoff_challenge"
+            const val AUTH_CALLBACK_SCHEME = "ecoguard"
+            const val AUTH_CALLBACK_HOST = "auth"
+            const val AUTH_CALLBACK_PATH = "/callback"
+            const val CODE_PARAMETER = "code"
+            const val STATE_PARAMETER = "state"
             const val ERROR_PARAMETER = "error"
+            const val ERROR_DESCRIPTION_PARAMETER = "error_description"
+            const val MAX_STATE_LENGTH = 128
             val ALLOWED_CALLBACK_PARAMETERS =
-                setOf(HANDOFF_CODE_PARAMETER, HANDOFF_CHALLENGE_PARAMETER, ERROR_PARAMETER)
+                setOf(CODE_PARAMETER, STATE_PARAMETER, ERROR_PARAMETER, ERROR_DESCRIPTION_PARAMETER)
         }
     }

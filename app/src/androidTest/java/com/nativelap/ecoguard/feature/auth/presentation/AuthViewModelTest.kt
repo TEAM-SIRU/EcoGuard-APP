@@ -15,10 +15,17 @@ import com.nativelap.ecoguard.feature.auth.domain.CancelAuthUseCase
 import com.nativelap.ecoguard.feature.auth.domain.ClearSessionAfterWithdrawalUseCase
 import com.nativelap.ecoguard.feature.auth.domain.CompleteAuthUseCase
 import com.nativelap.ecoguard.feature.auth.domain.ObserveSessionUseCase
+import com.nativelap.ecoguard.feature.auth.domain.RejectAuthUseCase
 import com.nativelap.ecoguard.feature.auth.domain.SessionRepository
 import com.nativelap.ecoguard.feature.auth.domain.SignOutUseCase
 import com.nativelap.ecoguard.feature.auth.domain.StartAuthUseCase
-import com.nativelap.ecoguard.feature.auth.domain.VerifyAuthAttemptUseCase
+import com.nativelap.ecoguard.feature.notification.module.data.remote.FcmRegistrationTokenProvider
+import com.nativelap.ecoguard.feature.notification.module.domain.model.NotificationInbox
+import com.nativelap.ecoguard.feature.notification.module.domain.model.NotificationSetting
+import com.nativelap.ecoguard.feature.notification.module.domain.repository.NotificationRepository
+import com.nativelap.ecoguard.feature.notification.module.domain.usecase.RegisterNotificationTokenUseCase
+import com.nativelap.ecoguard.feature.notification.module.domain.usecase.UnregisterNotificationTokenUseCase
+import com.nativelap.ecoguard.feature.notification.service.NotificationTokenRegistrationCoordinator
 import com.nativelap.ecoguard.feature.user.module.domain.model.UserProfile
 import com.nativelap.ecoguard.feature.user.module.domain.repository.UserRepository
 import com.nativelap.ecoguard.feature.user.module.domain.usecase.LogoutUseCase
@@ -52,10 +59,11 @@ class AuthViewModelTest {
                 ObserveSessionUseCase(repository),
                 StartAuthUseCase(repository),
                 CompleteAuthUseCase(repository),
-                VerifyAuthAttemptUseCase(repository),
+                RejectAuthUseCase(repository),
                 CancelAuthUseCase(repository),
                 SignOutUseCase(repository, LogoutUseCase(userRepository)),
                 ClearSessionAfterWithdrawalUseCase(repository),
+                notificationTokenRegistrationCoordinator(),
             ).also { viewModelStore.put("auth-view-model", it) }
     }
 
@@ -124,12 +132,12 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun validHandoffCallbackExchangesCodeAndPublishesTheSession() {
+    fun validAuthCallbackExchangesCodeAndPublishesTheSession() {
         startAuthorization()
         var wasHandled = false
 
         composeRule.runOnIdle {
-            wasHandled = viewModel.handleHandoffLink(validHandoffLink())
+            wasHandled = viewModel.handleAuthCallback(validAuthCallback())
         }
         waitUntil { !viewModel.uiState.value.isLoggingIn && viewModel.uiState.value.sessionId != null }
 
@@ -137,28 +145,25 @@ class AuthViewModelTest {
         assertFalse(viewModel.uiState.value.hasLoginFailed)
         assertEquals("test-session", viewModel.uiState.value.sessionId)
         assertEquals(1, repository.exchangeCount)
-        assertEquals("one-time-code", repository.lastHandoffCode)
+        assertEquals("one-time-code", repository.lastAuthCode)
     }
 
     @Test
-    fun handoffCallbackRejectsUntrustedUrlsAndDuplicateOrUnknownParameters() {
+    fun authCallbackRejectsUntrustedUrlsAndDuplicateOrUnknownParameters() {
         val invalidLinks =
             listOf(
-                "http://ecoguard.https.gsmsv.site/auth/mobile-callback?handoff_code=code&handoff_challenge=challenge",
-                "https://evil.example/auth/mobile-callback?handoff_code=code&handoff_challenge=challenge",
-                "https://ecoguard.https.gsmsv.site:444/auth/mobile-callback?handoff_code=code&handoff_challenge=challenge",
-                "https://user@ecoguard.https.gsmsv.site/auth/mobile-callback?handoff_code=code&handoff_challenge=challenge",
-                "https://ecoguard.https.gsmsv.site/auth/other?handoff_code=code&handoff_challenge=challenge",
-                "https://ecoguard.https.gsmsv.site/auth/mobile-callback?handoff_code=code&handoff_challenge=challenge#fragment",
-                "https://ecoguard.https.gsmsv.site/auth/mobile-callback?handoff_code=code&handoff_challenge=challenge&extra=value",
-                "https://ecoguard.https.gsmsv.site/auth/mobile-callback?handoff_code=first&handoff_code=second&handoff_challenge=challenge",
-                "https://ecoguard.https.gsmsv.site/auth/mobile-callback?handoff_code=code&handoff_challenge=first&handoff_challenge=second",
+                "https://ecoguard/auth/callback?code=code&state=test-state",
+                "ecoguard://evil/callback?code=code&state=test-state",
+                "ecoguard://auth:444/callback?code=code&state=test-state",
+                "ecoguard://user@auth/callback?code=code&state=test-state",
+                "ecoguard://auth/other?code=code&state=test-state",
+                "ecoguard://auth/callback?code=code&state=test-state#fragment",
             )
 
         invalidLinks.forEach { callbackUrl ->
             var wasHandled = true
             composeRule.runOnIdle {
-                wasHandled = viewModel.handleHandoffLink(Uri.parse(callbackUrl))
+                wasHandled = viewModel.handleAuthCallback(Uri.parse(callbackUrl))
             }
             assertFalse(callbackUrl, wasHandled)
         }
@@ -166,16 +171,35 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun callbackRejectsMismatchedChallengeAndProviderErrors() {
+    fun authCallbackRejectsUnknownOrDuplicatedParameters() {
+        val invalidLinks =
+            listOf(
+                "$AUTH_CALLBACK?code=code&state=test-state&extra=value",
+                "$AUTH_CALLBACK?code=first&code=second&state=test-state",
+                "$AUTH_CALLBACK?code=code&state=first&state=second",
+                "$AUTH_CALLBACK?error=access_denied&state=test-state&error_description=one&error_description=two",
+                "$AUTH_CALLBACK?code=code&state=test-state&error_description=unexpected",
+            )
+        invalidLinks.forEach { callbackUrl ->
+            var wasHandled = false
+            composeRule.runOnIdle {
+                wasHandled = viewModel.handleAuthCallback(Uri.parse(callbackUrl))
+            }
+            assertTrue(callbackUrl, wasHandled)
+        }
+        waitUntil { viewModel.uiState.value.hasLoginFailed }
+        assertEquals(0, repository.exchangeCount)
+    }
+
+    @Test
+    fun callbackRejectsMismatchedStateAndProviderErrorsWithoutExchanging() {
         startAuthorization()
         var wasHandled = false
 
         composeRule.runOnIdle {
             wasHandled =
-                viewModel.handleHandoffLink(
-                    Uri.parse(
-                        "$APP_LINK?handoff_code=one-time-code&handoff_challenge=different-challenge",
-                    ),
+                viewModel.handleAuthCallback(
+                    Uri.parse("$AUTH_CALLBACK?code=one-time-code&state=different-state"),
                 )
         }
         waitUntil { viewModel.uiState.value.hasLoginFailed }
@@ -186,11 +210,7 @@ class AuthViewModelTest {
         startAuthorization()
         composeRule.runOnIdle {
             wasHandled =
-                viewModel.handleHandoffLink(
-                    Uri.parse(
-                        "$APP_LINK?handoff_code=one-time-code&handoff_challenge=test-challenge&error=access_denied",
-                    ),
-                )
+                viewModel.handleAuthCallback(Uri.parse("$AUTH_CALLBACK?error=access_denied&state=test-state"))
         }
         waitUntil { viewModel.uiState.value.hasLoginFailed }
 
@@ -199,15 +219,12 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun callbackWithoutCodeShowsFailureWithoutExchanging() {
+    fun callbackWithoutCodeConsumesTheStateWithoutExchanging() {
         startAuthorization()
         var wasHandled = false
 
         composeRule.runOnIdle {
-            wasHandled =
-                viewModel.handleHandoffLink(
-                    Uri.parse("$APP_LINK?handoff_challenge=test-challenge"),
-                )
+            wasHandled = viewModel.handleAuthCallback(Uri.parse("$AUTH_CALLBACK?state=test-state"))
         }
         waitUntil { viewModel.uiState.value.hasLoginFailed }
 
@@ -270,8 +287,19 @@ class AuthViewModelTest {
         composeRule.runOnIdle { viewModel.onAuthorizationUrlHandled(true) }
     }
 
-    private fun validHandoffLink(): Uri =
-        Uri.parse("$APP_LINK?handoff_code=one-time-code&handoff_challenge=test-challenge")
+    private fun validAuthCallback(): Uri = Uri.parse("$AUTH_CALLBACK?code=one-time-code&state=test-state")
+
+    private fun notificationTokenRegistrationCoordinator(): NotificationTokenRegistrationCoordinator {
+        val notificationRepository = FakeNotificationRepository()
+        return NotificationTokenRegistrationCoordinator(
+            ObserveSessionUseCase(repository),
+            object : FcmRegistrationTokenProvider {
+                override suspend fun getCurrentToken(): String? = null
+            },
+            RegisterNotificationTokenUseCase(notificationRepository),
+            UnregisterNotificationTokenUseCase(notificationRepository),
+        )
+    }
 
     private fun waitUntil(condition: () -> Boolean) {
         composeRule.waitUntil(timeoutMillis = 5_000, condition = condition)
@@ -287,33 +315,40 @@ class AuthViewModelTest {
         var cancelCount = 0
         var startCalls = 0
         var exchangeCount = 0
-        var lastHandoffCode: String? = null
-        private var pendingChallenge: String? = null
+        var lastAuthCode: String? = null
+        private var pendingState: String? = null
         private val retryableLogoutTokens = linkedSetOf<String>()
 
         override suspend fun startLogin(): NetworkResult<String> {
             startCalls += 1
-            if (startResult is NetworkResult.Success) pendingChallenge = "test-challenge"
+            if (startResult is NetworkResult.Success) pendingState = "test-state"
             return startResult
         }
 
         override suspend fun completeLogin(
-            handoffCode: String,
-            challenge: String,
+            authCode: String,
+            state: String,
         ): NetworkResult<Unit> {
+            if (state != pendingState) return NetworkResult.Failure(NetworkError.InvalidResponse)
+            pendingState = null
+            if (authCode.isBlank()) return NetworkResult.Failure(NetworkError.InvalidResponse)
             exchangeCount += 1
-            lastHandoffCode = handoffCode
+            lastAuthCode = authCode
             if (completeResult is NetworkResult.Success) {
                 session.value = AuthSession("test-session", "access", "refresh", null)
             }
             return completeResult
         }
 
-        override suspend fun matchesPendingAttempt(challenge: String): Boolean = pendingChallenge == challenge
+        override suspend fun rejectLogin(state: String): Boolean {
+            if (state != pendingState) return false
+            pendingState = null
+            return true
+        }
 
         override fun cancelLogin() {
             cancelCount += 1
-            pendingChallenge = null
+            pendingState = null
         }
 
         override fun accessToken(): String? = session.value?.accessToken
@@ -349,7 +384,26 @@ class AuthViewModelTest {
         }
     }
 
+    private class FakeNotificationRepository : NotificationRepository {
+        override suspend fun getNotifications(limit: Int): AppResult<NotificationInbox> = error("Unused")
+
+        override suspend fun markRead(notificationId: Long): AppResult<Unit> = error("Unused")
+
+        override suspend fun markAllRead(): AppResult<Unit> = error("Unused")
+
+        override suspend fun getSettings(): AppResult<List<NotificationSetting>> = error("Unused")
+
+        override suspend fun updateSetting(
+            category: String,
+            isEnabled: Boolean,
+        ): AppResult<Unit> = error("Unused")
+
+        override suspend fun registerToken(token: String): AppResult<Unit> = AppResult.Success(Unit)
+
+        override suspend fun unregisterToken(token: String): AppResult<Unit> = AppResult.Success(Unit)
+    }
+
     private companion object {
-        const val APP_LINK = "https://ecoguard.https.gsmsv.site/auth/mobile-callback"
+        const val AUTH_CALLBACK = "ecoguard://auth/callback"
     }
 }
