@@ -14,7 +14,13 @@ class AuthApiServiceTest {
         val login = method("login")
 
         assertEquals("api/v1/auth/login", checkNotNull(login.getAnnotation(POST::class.java)).value)
-        assertEquals(1, login.parameterAnnotations.flatMap { it.toList() }.filterIsInstance<Body>().size)
+        assertEquals(
+            1,
+            login.parameterAnnotations
+                .flatMap { it.toList() }
+                .filterIsInstance<Body>()
+                .size,
+        )
     }
 
     @Test

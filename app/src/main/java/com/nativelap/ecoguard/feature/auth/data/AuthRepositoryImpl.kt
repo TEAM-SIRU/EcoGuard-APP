@@ -29,7 +29,8 @@ class AuthRepositoryImpl
                     return@withContext NetworkResult.Failure(com.nativelap.ecoguard.core.network.NetworkError.Unknown)
                 }
                 val authorizationUri =
-                    Uri.parse(AUTHORIZATION_ENDPOINT)
+                    Uri
+                        .parse(AUTHORIZATION_ENDPOINT)
                         .buildUpon()
                         .appendQueryParameter(CLIENT_ID_PARAMETER, DATA_GSM_CLIENT_ID)
                         .appendQueryParameter(REDIRECT_URI_PARAMETER, SERVER_REDIRECT_URI)

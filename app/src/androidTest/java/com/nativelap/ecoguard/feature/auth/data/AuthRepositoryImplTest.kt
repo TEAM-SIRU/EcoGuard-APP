@@ -55,7 +55,10 @@ class AuthRepositoryImplTest {
                 val secondUri = Uri.parse((harness.repository.startLogin() as NetworkResult.Success).value)
 
                 assertTrue(firstUri.getQueryParameter("state") != secondUri.getQueryParameter("state"))
-                assertEquals(null, harness.sessionManager.claimPendingExchange(checkNotNull(firstUri.getQueryParameter("state"))))
+                assertEquals(
+                    null,
+                    harness.sessionManager.claimPendingExchange(checkNotNull(firstUri.getQueryParameter("state"))),
+                )
                 assertEquals(
                     secondUri.getQueryParameter("state"),
                     harness.sessionManager.claimPendingExchange(checkNotNull(secondUri.getQueryParameter("state"))),
@@ -264,7 +267,8 @@ class AuthRepositoryImplTest {
 
     private suspend fun startAndGetState(harness: AuthHarness): String =
         checkNotNull(
-            Uri.parse((harness.repository.startLogin() as NetworkResult.Success).value)
+            Uri
+                .parse((harness.repository.startLogin() as NetworkResult.Success).value)
                 .getQueryParameter("state"),
         )
 

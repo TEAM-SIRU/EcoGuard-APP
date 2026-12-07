@@ -137,7 +137,7 @@ class AuthViewModelTest {
         var wasHandled = false
 
         composeRule.runOnIdle {
-                wasHandled = viewModel.handleAuthCallback(validAuthCallback())
+            wasHandled = viewModel.handleAuthCallback(validAuthCallback())
         }
         waitUntil { !viewModel.uiState.value.isLoggingIn && viewModel.uiState.value.sessionId != null }
 
