@@ -1,5 +1,17 @@
 # 작업 인계
 
+## Issue #35 — OAuth 서버 계약 정정 (2026-12-07)
+
+- 기준 브랜치: `dev` SHA `4c6f0d0ba9484dbb338a5101dbb52d15061bcc3c`. 작업 브랜치 `fix/#35-auth-contract`.
+- OAuth: DataGSM authorize URL을 직접 열고 사용자 확인 `client_id`와 `https://ecoguard.https.gsmsv.site/api/v1/auth/callback`을 사용합니다. 요청별 임의 `state`는 앱 메모리에서 10분 동안 유효하며 일회 교환합니다. callback은 `ecoguard://auth/callback`, 로그인 API payload는 `{authCode}`입니다. 서버 no-PKCE 계약을 따릅니다.
+- 보안 주의: custom scheme callback에서 다른 앱이 인증 코드를 가로챌 가능성이 남습니다. `state`는 이 위험을 막지 못합니다. 서버가 PKCE 또는 검증된 HTTPS App Link를 지원하기 전까지 잔여 위험으로 유지합니다.
+- 문서: `README.md` 및 `docs/PRODUCT_BRIEF.md`를 갱신했습니다. 제품 브리프의 설정값 출처는 사용자 답변(2026-12-07)이며, 서버 계약 설명은 EcoGuard-Server 공개 `OpenApiConfig.kt`·`AuthController.kt` 기준입니다. Swagger UI는 401이라 직접 명세를 확인하지 않았습니다.
+- 검증: `:app:compileDebugKotlin`, 전체 `:app:testDebugUnitTest --rerun-tasks`, `:app:assembleDebug`, `:app:lintDebug`, `spotlessKotlinCheck`, `git diff --check` 통과. AndroidTest 전체 컴파일은 기준 `dev`에도 있는 `NavigationInteractionTest.kt:84`의 `AreaUiState.NotAssigned` 참조 오류로 실패합니다.
+- 실행 판정: 기존 `emulator-5554`는 설치 서명 불일치, 별도 AVD는 `SIGILL`로 실행되지 않았습니다. 앱 UI와 실 OAuth는 확인되지 않았고 기존 앱/데이터는 제거하지 않았습니다. 사용자는 DataGSM 신규 가입부터 시작하겠다고 답했으나 가입 제출은 하지 않았습니다.
+- GitHub: 커밋 `db91bd50d1ad8c6416b8b8b4306904c4def9ac97` (`fix: [#35] OAuth 로그인 계약을 서버 사양에 맞게 수정`) 및 `532be3c584dba0563de0a3c1f2e91df6e3a3e720` (`style: [#35] OAuth Kotlin 포맷 정리`). Draft PR [#41](https://github.com/TEAM-SIRU/EcoGuard-APP/pull/41)은 `dev` 대상, head `532be3c`, OPEN·mergeable이며 `Build, test, and lint`와 `Spotless check`가 통과했습니다. Issue #35도 OPEN입니다. 병합과 Draft 해제는 하지 않았습니다.
+- 기존 미커밋 변경 127개 경로는 `preserve preexisting changes before #35 OAuth contract work` stash에 보존되어 있습니다. `.idea/`는 제외했고 계속 미추적 상태입니다. stash를 적용/삭제하거나 `.idea/`를 수정하지 마세요.
+- 다음 작업: Draft PR #41을 확인하고, 별도 실행 가능한 AVD가 준비되면 신규 가입 제출 없이 OAuth 진입·취소 복귀를 검증합니다. Merge는 사용자 요청과 별도 승인 전까지 하지 않습니다.
+
 ## Issue #38 — 학생 서버 연동
 
 - 기준 브랜치: 원 구현은 `feature/#38-student-server-integration`, 누락 수정은 최신 `dev` SHA `5cf58e7b8f12e0fe082d2be172b59c6453d92ae2`에서 분기한 `fix/#38-student-api-gaps`. 구현 worktree: `/Users/bagjiseong/.codex/worktrees/student-server-integration/EcoGuard`.
