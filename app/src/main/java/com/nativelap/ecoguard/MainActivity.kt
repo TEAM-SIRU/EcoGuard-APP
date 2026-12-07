@@ -60,13 +60,13 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        handleHandoffIntent(intent)
+        handleAuthCallbackIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleHandoffIntent(intent)
+        handleAuthCallbackIntent(intent)
     }
 
     override fun onResume() {
@@ -74,9 +74,9 @@ class MainActivity : ComponentActivity() {
         authViewModel.onExternalAuthReturned()
     }
 
-    private fun handleHandoffIntent(intent: Intent?) {
+    private fun handleAuthCallbackIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        if (authViewModel.handleHandoffLink(uri)) intent.data = null
+        if (authViewModel.handleAuthCallback(uri)) intent.data = null
     }
 
     // 휴대폰(최소 폭 600dp 미만)은 세로로 고정하고, 태블릿·폴더블은 회전을 허용한다.

@@ -3,7 +3,7 @@ package com.nativelap.ecoguard.feature.auth.data
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
-import android.util.Base64
+import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nativelap.ecoguard.core.network.NetworkError
 import com.nativelap.ecoguard.core.network.NetworkResult
@@ -14,11 +14,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.KeyStore
-import java.security.MessageDigest
 
 class AuthRepositoryImplTest {
     @Test
-    fun startLoginSendsS256ChallengeAndAcceptsTheConfiguredProvider() =
+    fun startLoginBuildsTheServerOAuthRequestWithFreshState() =
         runBlocking {
             val remote = FakeAuthRemoteDataSource()
             val harness = createHarness(remote)
@@ -27,65 +26,40 @@ class AuthRepositoryImplTest {
                 val result = harness.repository.startLogin()
 
                 assertTrue(result is NetworkResult.Success)
+                val authorizationUri = Uri.parse((result as NetworkResult.Success).value)
+                assertEquals("https", authorizationUri.scheme)
+                assertEquals("oauth.authorization.datagsm.kr", authorizationUri.host)
+                assertEquals("/v1/oauth/authorize", authorizationUri.path)
+                assertEquals("ee25e2c7-d27f-4a9d-8378-b135fc679b84", authorizationUri.getQueryParameter("client_id"))
                 assertEquals(
-                    "https://oauth.authorization.datagsm.kr/authorize",
-                    (result as NetworkResult.Success).value,
+                    "https://ecoguard.https.gsmsv.site/api/v1/auth/callback",
+                    authorizationUri.getQueryParameter("redirect_uri"),
                 )
-
-                val challenge = checkNotNull(remote.authorizeChallenge)
-                val verifier = checkNotNull(harness.sessionManager.claimPendingExchange(challenge))
-                val derivedChallenge =
-                    Base64.encodeToString(
-                        MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
-                        Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
-                    )
-
-                assertEquals(challenge, derivedChallenge)
-                assertEquals(43, verifier.length)
+                assertEquals("code", authorizationUri.getQueryParameter("response_type"))
+                val state = checkNotNull(authorizationUri.getQueryParameter("state"))
+                assertEquals(43, state.length)
+                assertTrue(authorizationUri.queryParameterNames.none { it.startsWith("code_") })
+                assertEquals(state, harness.sessionManager.claimPendingExchange(state))
             } finally {
                 harness.clear()
             }
         }
 
     @Test
-    fun startLoginRejectsUntrustedAuthorizationUrlsAndClearsThePendingAttempt() =
+    fun startLoginCreatesANewStateForEachAttempt() =
         runBlocking {
-            val invalidUrls =
-                listOf(
-                    "http://oauth.authorization.datagsm.kr/authorize",
-                    "https://evil.example/authorize",
-                    "https://user@oauth.authorization.datagsm.kr/authorize",
-                    "https://oauth.authorization.datagsm.kr:444/authorize",
-                    "https://oauth.authorization.datagsm.kr/authorize#fragment",
-                )
-
-            invalidUrls.forEach { authorizationUrl ->
-                val remote = FakeAuthRemoteDataSource(authorizationUrl = authorizationUrl)
-                val harness = createHarness(remote)
-
-                try {
-                    val result = harness.repository.startLogin()
-
-                    assertEquals(NetworkResult.Failure(NetworkError.InvalidResponse), result)
-                    assertFalse(harness.sessionManager.matchesPendingChallenge(checkNotNull(remote.authorizeChallenge)))
-                } finally {
-                    harness.clear()
-                }
-            }
-        }
-
-    @Test
-    fun authorizeFailureCancelsThePendingAttempt() =
-        runBlocking {
-            val remote =
-                FakeAuthRemoteDataSource().apply {
-                    authorizeResult = NetworkResult.Failure(NetworkError.Connectivity)
-                }
-            val harness = createHarness(remote)
+            val harness = createHarness(FakeAuthRemoteDataSource())
 
             try {
-                assertEquals(NetworkResult.Failure(NetworkError.Connectivity), harness.repository.startLogin())
-                assertFalse(harness.sessionManager.matchesPendingChallenge(checkNotNull(remote.authorizeChallenge)))
+                val firstUri = Uri.parse((harness.repository.startLogin() as NetworkResult.Success).value)
+                val secondUri = Uri.parse((harness.repository.startLogin() as NetworkResult.Success).value)
+
+                assertTrue(firstUri.getQueryParameter("state") != secondUri.getQueryParameter("state"))
+                assertEquals(null, harness.sessionManager.claimPendingExchange(checkNotNull(firstUri.getQueryParameter("state"))))
+                assertEquals(
+                    secondUri.getQueryParameter("state"),
+                    harness.sessionManager.claimPendingExchange(checkNotNull(secondUri.getQueryParameter("state"))),
+                )
             } finally {
                 harness.clear()
             }
@@ -108,11 +82,9 @@ class AuthRepositoryImplTest {
             val harness = createHarness(remote)
 
             try {
-                assertTrue(harness.repository.startLogin() is NetworkResult.Success)
-                val challenge = checkNotNull(remote.authorizeChallenge)
+                val state = startAndGetState(harness)
 
-                assertTrue(harness.repository.matchesPendingAttempt(challenge))
-                assertEquals(NetworkResult.Success(Unit), harness.repository.completeLogin("one-time-code", challenge))
+                assertEquals(NetworkResult.Success(Unit), harness.repository.completeLogin("one-time-code", state))
                 assertEquals("access-token", harness.sessionManager.getAccessToken())
                 assertEquals("refresh-token", harness.sessionManager.getRefreshToken())
                 val restoredSessionManager = SessionManager(harness.store, Json { ignoreUnknownKeys = true })
@@ -131,11 +103,10 @@ class AuthRepositoryImplTest {
                         ?.name,
                 )
                 assertEquals(1, remote.loginCalls.size)
-                assertEquals("one-time-code", remote.loginCalls.single().first)
-                assertEquals(MOBILE_CALLBACK_URI, remote.loginCalls.single().second)
+                assertEquals("one-time-code", remote.loginCalls.single())
                 assertEquals(
                     NetworkResult.Failure(NetworkError.InvalidResponse),
-                    harness.repository.completeLogin("one-time-code", challenge),
+                    harness.repository.completeLogin("one-time-code", state),
                 )
                 assertEquals(1, remote.loginCalls.size)
             } finally {
@@ -164,12 +135,11 @@ class AuthRepositoryImplTest {
                 val harness = createHarness(remote)
 
                 try {
-                    assertTrue(harness.repository.startLogin() is NetworkResult.Success)
-                    val challenge = checkNotNull(remote.authorizeChallenge)
+                    val state = startAndGetState(harness)
 
                     assertEquals(
                         NetworkResult.Failure(NetworkError.InvalidResponse),
-                        harness.repository.completeLogin("one-time-code", challenge),
+                        harness.repository.completeLogin("one-time-code", state),
                     )
                     assertEquals(null, harness.sessionManager.getAccessToken())
                     assertEquals(null, harness.sessionManager.getRefreshToken())
@@ -197,12 +167,11 @@ class AuthRepositoryImplTest {
             val harness = createHarness(remote, failSessionWrites = true)
 
             try {
-                assertTrue(harness.repository.startLogin() is NetworkResult.Success)
-                val challenge = checkNotNull(remote.authorizeChallenge)
+                val state = startAndGetState(harness)
 
                 assertEquals(
                     NetworkResult.Failure(NetworkError.Unknown),
-                    harness.repository.completeLogin("one-time-code", challenge),
+                    harness.repository.completeLogin("one-time-code", state),
                 )
                 assertEquals(null, harness.sessionManager.getAccessToken())
                 assertEquals(null, harness.sessionManager.getRefreshToken())
@@ -213,26 +182,25 @@ class AuthRepositoryImplTest {
         }
 
     @Test
-    fun completeLoginRejectsInvalidCodesAndAChallengeMismatchBeforeCallingTheServer() =
+    fun completeLoginRejectsInvalidCodesAndAStateMismatchBeforeCallingTheServer() =
         runBlocking {
             val remote = FakeAuthRemoteDataSource()
             val harness = createHarness(remote)
 
             try {
-                assertTrue(harness.repository.startLogin() is NetworkResult.Success)
-                val challenge = checkNotNull(remote.authorizeChallenge)
+                val state = startAndGetState(harness)
 
                 assertEquals(
                     NetworkResult.Failure(NetworkError.InvalidResponse),
-                    harness.repository.completeLogin(" ", challenge),
+                    harness.repository.completeLogin(" ", state),
                 )
                 assertEquals(
                     NetworkResult.Failure(NetworkError.InvalidResponse),
-                    harness.repository.completeLogin("x".repeat(MAX_HANDOFF_CODE_LENGTH + 1), challenge),
+                    harness.repository.completeLogin("x".repeat(MAX_AUTH_CODE_LENGTH + 1), state),
                 )
                 assertEquals(
                     NetworkResult.Failure(NetworkError.InvalidResponse),
-                    harness.repository.completeLogin("one-time-code", "different-challenge"),
+                    harness.repository.completeLogin("one-time-code", "different-state"),
                 )
                 assertTrue(remote.loginCalls.isEmpty())
             } finally {
@@ -250,17 +218,16 @@ class AuthRepositoryImplTest {
             val harness = createHarness(remote)
 
             try {
-                assertTrue(harness.repository.startLogin() is NetworkResult.Success)
-                val challenge = checkNotNull(remote.authorizeChallenge)
+                val state = startAndGetState(harness)
 
                 assertEquals(
                     NetworkResult.Failure(NetworkError.Http(503)),
-                    harness.repository.completeLogin("one-time-code", challenge),
+                    harness.repository.completeLogin("one-time-code", state),
                 )
                 assertEquals(null, harness.sessionManager.getAccessToken())
                 assertEquals(
                     NetworkResult.Failure(NetworkError.InvalidResponse),
-                    harness.repository.completeLogin("one-time-code", challenge),
+                    harness.repository.completeLogin("one-time-code", state),
                 )
                 assertEquals(1, remote.loginCalls.size)
             } finally {
@@ -294,6 +261,12 @@ class AuthRepositoryImplTest {
             hadExistingAuthKey,
         )
     }
+
+    private suspend fun startAndGetState(harness: AuthHarness): String =
+        checkNotNull(
+            Uri.parse((harness.repository.startLogin() as NetworkResult.Success).value)
+                .getQueryParameter("state"),
+        )
 
     private data class AuthHarness(
         val repository: AuthRepositoryImpl,
@@ -426,27 +399,13 @@ class AuthRepositoryImplTest {
         }
     }
 
-    private class FakeAuthRemoteDataSource(
-        authorizationUrl: String = "https://oauth.authorization.datagsm.kr/authorize",
-    ) : AuthRemoteDataSource {
-        var authorizationUrl = authorizationUrl
-        var authorizeResult: NetworkResult<AuthorizeResponseDto> =
-            NetworkResult.Success(AuthorizeResponseDto(authorizationUrl))
+    private class FakeAuthRemoteDataSource : AuthRemoteDataSource {
         var loginResult: NetworkResult<AuthSessionResponseDto> =
             NetworkResult.Failure(NetworkError.Connectivity)
-        var authorizeChallenge: String? = null
-        val loginCalls = mutableListOf<Pair<String, String>>()
+        val loginCalls = mutableListOf<String>()
 
-        override suspend fun authorize(challenge: String): NetworkResult<AuthorizeResponseDto> {
-            authorizeChallenge = challenge
-            return authorizeResult
-        }
-
-        override suspend fun login(
-            authCode: String,
-            redirectUri: String,
-        ): NetworkResult<AuthSessionResponseDto> {
-            loginCalls += authCode to redirectUri
+        override suspend fun login(authCode: String): NetworkResult<AuthSessionResponseDto> {
+            loginCalls += authCode
             return loginResult
         }
     }
@@ -454,8 +413,7 @@ class AuthRepositoryImplTest {
     private companion object {
         const val ANDROID_KEYSTORE_PROVIDER = "AndroidKeyStore"
         const val AUTH_KEY_ALIAS = "ecoguard_auth_session_key"
-        const val MAX_HANDOFF_CODE_LENGTH = 2048
-        const val MOBILE_CALLBACK_URI = "https://ecoguard.https.gsmsv.site/auth/mobile-callback"
+        const val MAX_AUTH_CODE_LENGTH = 2048
         const val SESSION_PREFERENCES_NAME = "secure_auth_session"
     }
 }

@@ -8,13 +8,13 @@ import org.junit.Test
 
 class MainActivityAuthLinkTest {
     @Test
-    fun newIntentConsumesAnUnmatchedHandoffLink() {
+    fun newIntentConsumesAnUnmatchedOAuthCallback() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val activity = instrumentation.startActivitySync(mainActivityIntent()) as MainActivity
 
         try {
             instrumentation.runOnMainSync {
-                InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, handoffIntent())
+                InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, authCallbackIntent())
                 assertNull(activity.intent.data)
             }
         } finally {
@@ -27,17 +27,17 @@ class MainActivityAuthLinkTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .setClassName("com.nativelap.ecoguard", MainActivity::class.java.name)
 
-    private fun handoffIntent(): Intent =
+    private fun authCallbackIntent(): Intent =
         Intent(Intent.ACTION_VIEW)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .setClassName(
                 "com.nativelap.ecoguard",
                 MainActivity::class.java.name,
             ).setData(
-                Uri.parse("$APP_LINK?handoff_code=unused&handoff_challenge=unknown-attempt"),
+                Uri.parse("$AUTH_CALLBACK?code=unused&state=unknown-attempt"),
             )
 
     private companion object {
-        const val APP_LINK = "https://ecoguard.https.gsmsv.site/auth/mobile-callback"
+        const val AUTH_CALLBACK = "ecoguard://auth/callback"
     }
 }

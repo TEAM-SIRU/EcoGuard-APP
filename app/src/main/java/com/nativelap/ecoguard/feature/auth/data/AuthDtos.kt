@@ -4,20 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class AuthorizeRequestDto(
-    @SerialName("handoffChallenge") val handoffChallenge: String,
-    @SerialName("challengeMethod") val challengeMethod: String,
-)
-
-@Serializable
-data class AuthorizeResponseDto(
-    @SerialName("authorizationUrl") val authorizationUrl: String,
-)
-
-@Serializable
 data class LoginRequestDto(
     @SerialName("authCode") val authCode: String,
-    @SerialName("redirectUri") val redirectUri: String,
 )
 
 @Serializable

@@ -6,12 +6,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface AuthRemoteDataSource {
-    suspend fun authorize(challenge: String): NetworkResult<AuthorizeResponseDto>
-
-    suspend fun login(
-        authCode: String,
-        redirectUri: String,
-    ): NetworkResult<AuthSessionResponseDto>
+    suspend fun login(authCode: String): NetworkResult<AuthSessionResponseDto>
 }
 
 @Singleton
@@ -21,14 +16,6 @@ class AuthRemoteDataSourceImpl
         private val api: AuthApiService,
         private val executor: ApiExecutor,
     ) : AuthRemoteDataSource {
-        override suspend fun authorize(challenge: String): NetworkResult<AuthorizeResponseDto> =
-            executor.execute { api.authorize(AuthorizeRequestDto(challenge, "S256")) }
-
-        override suspend fun login(
-            authCode: String,
-            redirectUri: String,
-        ): NetworkResult<AuthSessionResponseDto> =
-            executor.execute {
-                api.login(LoginRequestDto(authCode, redirectUri))
-            }
+        override suspend fun login(authCode: String): NetworkResult<AuthSessionResponseDto> =
+            executor.execute { api.login(LoginRequestDto(authCode)) }
     }

@@ -4,49 +4,26 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Test
 import retrofit2.http.Body
 import retrofit2.http.POST
 
 class AuthApiServiceTest {
     @Test
-    fun `authorize and login use server contract paths and request bodies`() {
-        val authorize = method("authorize")
+    fun `login uses the server contract path and a request body`() {
         val login = method("login")
 
-        assertEquals("api/v1/auth/authorize", authorize.getAnnotation(POST::class.java).value)
-        assertEquals("api/v1/auth/login", login.getAnnotation(POST::class.java).value)
-        assertNotNull(
-            authorize.parameterAnnotations
-                .flatMap { it.toList() }
-                .filterIsInstance<Body>()
-                .single(),
-        )
-        assertNotNull(
-            login.parameterAnnotations
-                .flatMap { it.toList() }
-                .filterIsInstance<Body>()
-                .single(),
-        )
+        assertEquals("api/v1/auth/login", checkNotNull(login.getAnnotation(POST::class.java)).value)
+        assertEquals(1, login.parameterAnnotations.flatMap { it.toList() }.filterIsInstance<Body>().size)
     }
 
     @Test
-    fun `auth DTOs preserve explicit JSON field names`() {
+    fun `login DTO sends only the authorization code`() {
         val json = Json { encodeDefaults = false }
 
         assertEquals(
-            """{"handoffChallenge":"challenge","challengeMethod":"S256"}""",
-            json.encodeToString(AuthorizeRequestDto("challenge", "S256")),
-        )
-        assertEquals(
-            """{"authCode":"one-time-code","redirectUri":"https://ecoguard.https.gsmsv.site/auth/mobile-callback"}""",
-            json.encodeToString(
-                LoginRequestDto(
-                    "one-time-code",
-                    "https://ecoguard.https.gsmsv.site/auth/mobile-callback",
-                ),
-            ),
+            """{"authCode":"one-time-code"}""",
+            json.encodeToString(LoginRequestDto("one-time-code")),
         )
     }
 
