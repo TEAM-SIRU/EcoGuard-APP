@@ -24,6 +24,7 @@ import com.nativelap.ecoguard.R
 import com.nativelap.ecoguard.feature.notification.viewmodel.NotificationSettingUiModel
 import com.nativelap.ecoguard.feature.notification.viewmodel.NotificationSettingsUiState
 import com.nativelap.ecoguard.ui.component.EcoBackTopBar
+import com.nativelap.ecoguard.ui.component.EcoPrimaryButton
 import com.nativelap.ecoguard.ui.component.InlineEmptyState
 import com.nativelap.ecoguard.ui.component.PageTitle
 import com.nativelap.ecoguard.ui.component.SkeletonPlaceholder
@@ -38,6 +39,8 @@ fun NotificationSettingsScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onSettingChanged: (String, Boolean) -> Unit,
+    notificationPermissionGranted: Boolean,
+    onRequestNotificationPermission: () -> Unit,
     snackbarHost: @Composable () -> Unit,
 ) {
     Scaffold(
@@ -65,6 +68,25 @@ fun NotificationSettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.extraColors.captionTextColor,
                 )
+                Text(
+                    stringResource(
+                        if (notificationPermissionGranted) {
+                            R.string.notification_permission_enabled
+                        } else {
+                            R.string.notification_permission_description
+                        },
+                    ),
+                    Modifier.padding(horizontal = AppSpacing.xl, vertical = AppSpacing.sm),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.extraColors.captionTextColor,
+                )
+                if (!notificationPermissionGranted) {
+                    EcoPrimaryButton(
+                        text = stringResource(R.string.notification_permission_request),
+                        onClick = onRequestNotificationPermission,
+                        modifier = Modifier.padding(horizontal = AppSpacing.xl),
+                    )
+                }
                 LazyColumn(
                     Modifier.fillMaxWidth().weight(1f).padding(top = AppSpacing.lg),
                     contentPadding =

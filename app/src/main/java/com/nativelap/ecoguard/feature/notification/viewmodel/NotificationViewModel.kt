@@ -78,6 +78,18 @@ class NotificationViewModel
             }
         }
 
+        fun markReadFromPush(notificationId: Long) {
+            if (notificationId <= 0L) return
+            viewModelScope.launch {
+                mutationQueue.enqueue {
+                    when (markNotificationRead(notificationId)) {
+                        is AppResult.Success -> refreshNotifications()
+                        is AppResult.Failure -> mutableEffects.emit(NotificationEffect.UpdateFailed)
+                    }
+                }
+            }
+        }
+
         fun markAllRead() {
             viewModelScope.launch {
                 mutationQueue.enqueue {

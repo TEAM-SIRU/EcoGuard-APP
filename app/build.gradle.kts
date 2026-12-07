@@ -6,6 +6,10 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.nativelap.ecoguard"
     compileSdk = 37
