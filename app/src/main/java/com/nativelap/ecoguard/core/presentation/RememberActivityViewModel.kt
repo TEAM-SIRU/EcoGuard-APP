@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.CreationExtras
 
 val LocalFeatureSessionId = compositionLocalOf { "" }
 
@@ -22,9 +23,24 @@ inline fun <reified ViewModelType : ViewModel> rememberActivityViewModel(routeKe
     val sessionStore = remember(storeHolder, sessionId) { storeHolder.storeFor(sessionId) }
     val modelKey = routeKey ?: ViewModelType::class.java.canonicalName.orEmpty()
     return remember(sessionStore, modelKey) {
-        ViewModelProvider(sessionStore, owner.defaultViewModelProviderFactory)[modelKey, ViewModelType::class.java]
+        getSessionScopedViewModel(
+            sessionStore = sessionStore,
+            modelKey = modelKey,
+            viewModelClass = ViewModelType::class.java,
+            factory = owner.defaultViewModelProviderFactory,
+            defaultCreationExtras = owner.defaultViewModelCreationExtras,
+        )
     }
 }
+
+@PublishedApi
+internal fun <ViewModelType : ViewModel> getSessionScopedViewModel(
+    sessionStore: ViewModelStore,
+    modelKey: String,
+    viewModelClass: Class<ViewModelType>,
+    factory: ViewModelProvider.Factory,
+    defaultCreationExtras: CreationExtras,
+): ViewModelType = ViewModelProvider(sessionStore, factory, defaultCreationExtras)[modelKey, viewModelClass]
 
 fun clearFeatureViewModelsForSession(
     owner: androidx.lifecycle.ViewModelStoreOwner,
