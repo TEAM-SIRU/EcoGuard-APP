@@ -20,6 +20,7 @@ import androidx.test.espresso.Espresso
 import com.nativelap.ecoguard.feature.area.view.AreaScreen
 import com.nativelap.ecoguard.feature.area.viewmodel.AreaScreenEvent
 import com.nativelap.ecoguard.feature.area.viewmodel.AreaUiState
+import com.nativelap.ecoguard.feature.area.viewmodel.AssignmentUiState
 import com.nativelap.ecoguard.feature.auth.presentation.AuthUiState
 import com.nativelap.ecoguard.feature.home.view.HomeLoadFailedScreen
 import com.nativelap.ecoguard.feature.home.viewmodel.HomeScreenEvent
@@ -81,9 +82,12 @@ class NavigationInteractionTest {
                     }
 
                     EcoBottomTab.AREA -> {
-                        AreaScreen(uiState = AreaUiState.NotAssigned, onEvent = { event ->
-                            if (event is AreaScreenEvent.TabSelect) navigator.navigateToTab(event.tab)
-                        })
+                        AreaScreen(
+                            uiState = AreaUiState(assignment = AssignmentUiState.NotAssigned),
+                            onEvent = { event ->
+                                if (event is AreaScreenEvent.TabSelect) navigator.navigateToTab(event.tab)
+                            },
+                        )
                     }
 
                     else -> {

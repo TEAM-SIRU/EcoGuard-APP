@@ -32,43 +32,69 @@ class TokenRefreshAuthenticator
                 }
 
                 val refreshToken = sessionTokenAccess.getRefreshToken() ?: return null
-                val refreshedTokens = refreshTokens(refreshToken)
-                if (refreshedTokens == null) {
-                    sessionTokenAccess.expireSession(refreshToken)
-                    return null
-                }
+                when (val refreshResult = refreshTokens(refreshToken)) {
+                    is RefreshResult.Success -> {
+                        if (!sessionTokenAccess.updateTokens(
+                                expectedRefreshToken = refreshToken,
+                                accessToken = refreshResult.tokens.accessToken,
+                                refreshToken = refreshResult.tokens.refreshToken,
+                            )
+                        ) {
+                            return sessionTokenAccess.getAccessToken()?.let { token ->
+                                response.request.withAccessToken(token)
+                            }
+                        }
 
-                if (!sessionTokenAccess.updateTokens(
-                        expectedRefreshToken = refreshToken,
-                        accessToken = refreshedTokens.accessToken,
-                        refreshToken = refreshedTokens.refreshToken,
-                    )
-                ) {
-                    return sessionTokenAccess.getAccessToken()?.let { token -> response.request.withAccessToken(token) }
-                }
+                        return response.request.withAccessToken(refreshResult.tokens.accessToken)
+                    }
 
-                return response.request.withAccessToken(refreshedTokens.accessToken)
+                    RefreshResult.Unauthorized -> {
+                        sessionTokenAccess.expireSession(refreshToken)
+                        return null
+                    }
+
+                    RefreshResult.TransientFailure -> {
+                        return null
+                    }
+                }
             }
         }
 
-        private fun refreshTokens(refreshToken: String): RefreshedTokens? =
-            try {
-                val response = tokenRefreshApi.refresh(TokenRefreshRequestDto(refreshToken))
-                if (!response.isSuccessful) {
-                    response.raw().close()
-                    null
-                } else {
-                    val responseBody = response.body()
-                    response.raw().close()
-                    val accessToken = responseBody?.accessToken?.takeIf(String::isNotBlank) ?: return null
-                    val updatedRefreshToken = responseBody.refreshToken?.takeIf(String::isNotBlank) ?: return null
-                    RefreshedTokens(accessToken, updatedRefreshToken)
+        private fun refreshTokens(refreshToken: String): RefreshResult {
+            return try {
+                val refreshResponse = tokenRefreshApi.refresh(TokenRefreshRequestDto(refreshToken))
+                if (refreshResponse.code() == UNAUTHORIZED_STATUS) {
+                    closeResponse(refreshResponse.raw())
+                    return RefreshResult.Unauthorized
                 }
+                if (!refreshResponse.isSuccessful) {
+                    closeResponse(refreshResponse.raw())
+                    return RefreshResult.TransientFailure
+                }
+
+                val responseBody = refreshResponse.body()
+                closeResponse(refreshResponse.raw())
+                val accessToken =
+                    responseBody?.accessToken?.takeIf(String::isNotBlank)
+                        ?: return RefreshResult.TransientFailure
+                val updatedRefreshToken =
+                    responseBody.refreshToken?.takeIf(String::isNotBlank)
+                        ?: return RefreshResult.TransientFailure
+                RefreshResult.Success(RefreshedTokens(accessToken, updatedRefreshToken))
             } catch (exception: IOException) {
-                null
+                RefreshResult.TransientFailure
             } catch (exception: Exception) {
-                null
+                RefreshResult.TransientFailure
             }
+        }
+
+        private fun closeResponse(response: Response) {
+            try {
+                response.close()
+            } catch (exception: Exception) {
+                // Closing a response must not change the refresh result classification.
+            }
+        }
 
         private fun Request.withAccessToken(accessToken: String): Request =
             newBuilder()
@@ -85,6 +111,16 @@ class TokenRefreshAuthenticator
             return count
         }
 
+        private sealed interface RefreshResult {
+            data class Success(
+                val tokens: RefreshedTokens,
+            ) : RefreshResult
+
+            data object Unauthorized : RefreshResult
+
+            data object TransientFailure : RefreshResult
+        }
+
         private data class RefreshedTokens(
             val accessToken: String,
             val refreshToken: String,
@@ -94,5 +130,6 @@ class TokenRefreshAuthenticator
             const val AUTHORIZATION_HEADER = "Authorization"
             const val BEARER_PREFIX = "Bearer "
             const val MAX_AUTH_ATTEMPTS = 2
+            const val UNAUTHORIZED_STATUS = 401
         }
     }
