@@ -1,6 +1,9 @@
 package com.nativelap.ecoguard.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -115,6 +118,11 @@ fun EcoGuardNavHost(
             NavDisplay(
                 backStack = backStack,
                 onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
+                transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+                popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+                predictivePopTransitionSpec = { _ ->
+                    EnterTransition.None togetherWith ExitTransition.None
+                },
                 entryProvider =
                     androidx.navigation3.runtime.entryProvider {
                         entry<EcoGuardDestination.Login> {
@@ -760,6 +768,11 @@ internal fun EcoGuardMainNavDisplay(
         entries = navigationState.toEntries(provider),
         onBack = navigator::goBack,
         sceneStrategies = listOf(DialogSceneStrategy(), EcoGuardBottomSheetSceneStrategy()),
+        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+        popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+        predictivePopTransitionSpec = { _ ->
+            EnterTransition.None togetherWith ExitTransition.None
+        },
     )
 }
 
